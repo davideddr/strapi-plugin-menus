@@ -4,6 +4,7 @@ import type { MenuItemValue } from '../../types';
 import {
   addItem,
   canMoveTo,
+  extractSubtree,
   getChildren,
   getDepth,
   getDescendantKeys,
@@ -13,6 +14,8 @@ import {
   moveItem,
   moveItemTo,
   removeItem,
+  restoreItems,
+  type RemovedEntry,
 } from '../tree';
 
 const item = (key: string, parent: string | null, order: number): MenuItemValue => ({
@@ -124,5 +127,50 @@ describe('tree utils', () => {
     expect(getDropTarget(items, 'b', 'a', 'inside')).toEqual({ parentKey: 'a', index: 2 });
     expect(getDropTarget(items, 'a1', 'a', 'inside')).toEqual({ parentKey: 'a', index: 1 });
     expect(getDropTarget(items, 'a', 'a', 'inside')).toBeNull();
+  });
+
+  it('extracts an item with its descendants', () => {
+    expect(extractSubtree(items, 'a1').map(getItemKey)).toEqual(['a1', 'a1x']);
+    expect(extractSubtree(items, 'b').map(getItemKey)).toEqual(['b']);
+  });
+
+  const removeWithEntry = (from: MenuItemValue[], key: string) => {
+    const removed = from.find((i) => getItemKey(i) === key)!;
+    const entry: RemovedEntry = {
+      key,
+      items: extractSubtree(from, key),
+      parentKey: removed.parent ?? null,
+      removedAt: 0,
+    };
+
+    return { items: removeItem(from, key), entry };
+  };
+
+  it('restores a removed item at the end of its former siblings', () => {
+    const { items: afterRemove, entry } = removeWithEntry(items, 'a1');
+    const next = restoreItems(afterRemove, entry);
+
+    expect(getChildren(next, 'a').map(getItemKey)).toEqual(['a2', 'a1']);
+    expect(getChildren(next, 'a').map((i) => i.order)).toEqual([0, 1]);
+    // Descendants keep parent and order.
+    expect(next.find((i) => i.documentId === 'a1x')).toEqual(item('a1x', 'a1', 0));
+  });
+
+  it('restores an item as root when its parent was removed too', () => {
+    const { items: afterChild, entry } = removeWithEntry(items, 'a1');
+    const afterParent = removeItem(afterChild, 'a');
+    const next = restoreItems(afterParent, entry);
+
+    expect(getChildren(next, null).map(getItemKey)).toEqual(['b', 'a1']);
+    expect(next.find((i) => i.documentId === 'a1')).toMatchObject({ parent: null, order: 1 });
+    expect(getChildren(next, 'a1').map(getItemKey)).toEqual(['a1x']);
+  });
+
+  it('does not restore a subtree twice', () => {
+    const { items: afterRemove, entry } = removeWithEntry(items, 'a');
+    const once = restoreItems(afterRemove, entry);
+
+    expect(restoreItems(once, entry)).toBe(once);
+    expect(restoreItems(items, entry)).toBe(items);
   });
 });

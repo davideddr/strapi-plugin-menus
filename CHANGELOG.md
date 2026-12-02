@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Deleted menu items are listed under the tree and can be restored, with their sub-items, until the menu is saved. A restored item goes last among its former siblings, or becomes a root item if its parent was deleted too.
+- Drag and drop: the drop target is no longer re-created on every render of the tree.
+
 ## 1.1.0
 
 - Drag and drop of menu items in the editor: reorder among siblings or move an item, with its sub-items, under another parent. Drops that would exceed `maxDepth` or nest an item inside itself are refused.

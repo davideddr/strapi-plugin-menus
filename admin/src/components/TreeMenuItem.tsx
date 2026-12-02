@@ -87,6 +87,11 @@ const TreeMenuItem = ({
   const cardRef = React.useRef<HTMLDivElement>(null);
   const [dropPosition, setDropPosition] = React.useState<DropPosition | null>(null);
 
+  // The parent passes new callbacks on every render: keep the latest ones in a ref, so the
+  // drop spec below does not have to be re-created each time.
+  const dropHandlersRef = React.useRef({ canDropAt, onDrop });
+  dropHandlersRef.current = { canDropAt, onDrop };
+
   /**
    * Top quarter drops before the item, bottom quarter after it, the middle nests the dragged
    * item inside. Falls back to before/after when nesting is not allowed.
@@ -110,7 +115,9 @@ const TreeMenuItem = ({
           ? ['after']
           : ['inside', ratio < 0.5 ? 'before' : 'after'];
 
-    return candidates.find((position) => canDropAt(dragKey, position)) ?? null;
+    return (
+      candidates.find((position) => dropHandlersRef.current.canDropAt(dragKey, position)) ?? null
+    );
   };
 
   const [{ isDragging }, dragRef, previewRef] = useDrag(
@@ -133,12 +140,12 @@ const TreeMenuItem = ({
         setDropPosition(null);
 
         if (position) {
-          onDrop(dragItem.key, position);
+          dropHandlersRef.current.onDrop(dragItem.key, position);
         }
       },
       collect: (monitor) => ({ isOver: monitor.isOver() }),
     }),
-    [key, canDropAt, onDrop]
+    [key]
   );
 
   previewRef(dropRef(cardRef));
