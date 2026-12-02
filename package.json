@@ -1,6 +1,6 @@
 {
   "name": "@davideddr/strapi-plugin-menus",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Strapi 5 plugin to build and manage nested menus and menu items.",
   "license": "MIT",
   "repository": {
