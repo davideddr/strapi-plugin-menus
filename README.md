@@ -19,6 +19,7 @@ This package is a rewrite for Strapi 5 of [`strapi-plugin-menus`](https://github
 - Create, edit, clone and delete menus from the admin panel.
 - Nested menu items with a configurable maximum depth.
 - Drag and drop to reorder menu items or move them under another parent (move up/down buttons are still available).
+- Deleted menu items, with their sub-items, can be restored until the menu is saved.
 - `title`, `url` and link `target` for every menu item.
 - Custom menu item attributes and form layouts: text, numbers, booleans, dates, enumerations, JSON, media, relations and custom fields.
 - Consumable REST API with an optional nested output.

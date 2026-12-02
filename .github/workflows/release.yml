@@ -1,0 +1,66 @@
+name: Release
+
+# Publishes to npm when a tag `vX.Y.Z` is pushed. The tag must match the version in package.json.
+# Pre-releases (e.g. v1.2.0-beta.1) are published with the `next` dist-tag.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write # GitHub Release
+  id-token: write # npm provenance
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          registry-url: https://registry.npmjs.org
+
+      - name: Tag must match package.json
+        run: |
+          PKG="v$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "$PKG" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $PKG"
+            exit 1
+          fi
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format
+      - run: npm run test:ts:back
+      - run: npm run test:ts:front
+      - run: npm test
+      - run: npm run build
+      - run: npm run verify
+
+      - name: Publish to npm
+        run: npm publish --access public --provenance --tag ${{ contains(github.ref_name, '-') && 'next' || 'latest' }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      # Accepts both `## 1.2.0` and `## [1.2.0] - 2026-12-02` headings.
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          awk -v v="$VERSION" '
+            /^## / {
+              heading = $2
+              gsub(/[\[\]]/, "", heading)
+              if (found) exit
+              if (heading == v) { found = 1; next }
+            }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          test -s release-notes.md || echo "See CHANGELOG.md" > release-notes.md
+
+      - name: GitHub Release
+        run: |
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file release-notes.md \
+            ${{ contains(github.ref_name, '-') && '--prerelease' || '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

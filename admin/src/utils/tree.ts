@@ -227,3 +227,47 @@ export const getDropTarget = (
 
   return { parentKey, index: position === 'before' ? index : index + 1 };
 };
+
+/**
+ * An item removed in the editor, with its sub-items, kept until the menu is saved so that it
+ * can be restored.
+ */
+export interface RemovedEntry {
+  key: string;
+  items: MenuItemValue[];
+  parentKey: string | null;
+  removedAt: number;
+}
+
+/**
+ * The item with every descendant, in the same shape as in `items`.
+ */
+export const extractSubtree = (items: MenuItemValue[], key: string): MenuItemValue[] => {
+  const keys = new Set([key, ...getDescendantKeys(items, key)]);
+
+  return items.filter((item) => keys.has(getItemKey(item)));
+};
+
+/**
+ * Puts a removed subtree back. Its root goes last among the children of its former parent, or
+ * becomes a root item if that parent is no longer in `items`; descendants keep their `parent`
+ * and `order`. Nothing is restored if any key of the subtree is already in `items`.
+ */
+export const restoreItems = (items: MenuItemValue[], entry: RemovedEntry): MenuItemValue[] => {
+  const existingKeys = new Set(items.map(getItemKey));
+
+  if (!entry.items.length || entry.items.some((item) => existingKeys.has(getItemKey(item)))) {
+    return items;
+  }
+
+  const parentKey =
+    entry.parentKey !== null && existingKeys.has(entry.parentKey) ? entry.parentKey : null;
+  const order = getChildren(items, parentKey).length;
+
+  return [
+    ...items,
+    ...entry.items.map((item) =>
+      getItemKey(item) === entry.key ? { ...item, parent: parentKey, order } : item
+    ),
+  ];
+};

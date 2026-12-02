@@ -11,6 +11,7 @@ import { getTranslation } from '../utils/getTranslation';
 import {
   addItem,
   canMoveTo,
+  extractSubtree,
   getChildren,
   getDepth,
   getDropTarget,
@@ -18,9 +19,12 @@ import {
   moveItem,
   moveItemTo,
   removeItem,
+  restoreItems,
   type DropPosition,
+  type RemovedEntry,
 } from '../utils/tree';
 import { MenuItemPanel } from './MenuItemPanel';
+import { RemovedItems } from './RemovedItems';
 import { TreeMenuItem } from './TreeMenuItem';
 
 interface MenuItemsManagerProps {
@@ -37,7 +41,15 @@ const MenuItemsManager = ({ layout, maxDepth, disabled }: MenuItemsManagerProps)
   );
   const errors = useForm('MenuItemsManager', (state) => state.errors as { items?: unknown[] });
   const onChange = useForm('MenuItemsManager', (state) => state.onChange);
+  const initialValues = useForm('MenuItemsManager', (state) => state.initialValues);
   const [activeKey, setActiveKey] = React.useState<string | null>(null);
+  // Items removed since the last save, most recent first. They can be restored until the menu
+  // is saved: the form is then reset with the saved values and the list is cleared.
+  const [removed, setRemoved] = React.useState<RemovedEntry[]>([]);
+
+  React.useEffect(() => {
+    setRemoved([]);
+  }, [initialValues]);
 
   const activeIndex = activeKey ? items.findIndex((item) => getItemKey(item) === activeKey) : -1;
 
@@ -51,13 +63,40 @@ const MenuItemsManager = ({ layout, maxDepth, disabled }: MenuItemsManagerProps)
   };
 
   const handleRemove = (key: string) => {
+    const item = items.find((_item) => getItemKey(_item) === key);
+
+    if (!item) {
+      return;
+    }
+
     const nextItems = removeItem(items, key);
+
+    setRemoved((entries) => [
+      {
+        key,
+        items: extractSubtree(items, key),
+        parentKey: item.parent ?? null,
+        removedAt: Date.now(),
+      },
+      ...entries,
+    ]);
 
     setItems(nextItems);
 
     // The active item may have been removed along with its ancestor.
     if (activeKey && !nextItems.some((item) => getItemKey(item) === activeKey)) {
       setActiveKey(null);
+    }
+  };
+
+  const handleRestore = (entry: RemovedEntry) => {
+    const nextItems = restoreItems(items, entry);
+
+    setRemoved((entries) => entries.filter((_entry) => _entry !== entry));
+
+    if (nextItems !== items) {
+      setItems(nextItems);
+      setActiveKey(entry.key);
     }
   };
 
@@ -134,6 +173,15 @@ const MenuItemsManager = ({ layout, maxDepth, disabled }: MenuItemsManagerProps)
     </Button>
   );
 
+  const removedList = (
+    <RemovedItems
+      // Hide entries already back in the form, e.g. after a reset to the saved values.
+      entries={removed.filter((entry) => !items.some((item) => getItemKey(item) === entry.key))}
+      disabled={disabled}
+      onRestore={handleRestore}
+    />
+  );
+
   return (
     <Box>
       <Box paddingBottom={4}>
@@ -142,20 +190,24 @@ const MenuItemsManager = ({ layout, maxDepth, disabled }: MenuItemsManagerProps)
         </Typography>
       </Box>
       {items.length === 0 ? (
-        <EmptyStateLayout
-          icon={<EmptyDocuments width="16rem" />}
-          content={formatMessage({
-            id: getTranslation('edit.state.empty'),
-            defaultMessage: 'Add the first menu item',
-          })}
-          action={addButton}
-        />
+        <Flex direction="column" alignItems="stretch" gap={4}>
+          <EmptyStateLayout
+            icon={<EmptyDocuments width="16rem" />}
+            content={formatMessage({
+              id: getTranslation('edit.state.empty'),
+              defaultMessage: 'Add the first menu item',
+            })}
+            action={addButton}
+          />
+          {removedList}
+        </Flex>
       ) : (
         <Grid.Root gap={4}>
           <Grid.Item col={5} s={12} direction="column" alignItems="stretch">
             <Flex direction="column" alignItems="stretch" gap={4}>
               {renderLevel(null, 0)}
               <Box>{addButton}</Box>
+              {removedList}
             </Flex>
           </Grid.Item>
           <Grid.Item col={7} s={12} direction="column" alignItems="stretch">
