@@ -88,11 +88,14 @@ const menuService = factories.createCoreService(
         allowAll: true,
       });
 
+      // `findFirst` and `findOne` do not accept the `*` locale, `findMany` does.
       const menu =
         options.locale === ALL_LOCALES
-          ? await strapi
-              .documents(UID_MENU)
-              .findFirst({ ...params, filters: { documentId }, locale: ALL_LOCALES })
+          ? (
+              await strapi
+                .documents(UID_MENU)
+                .findMany({ ...params, filters: { documentId }, locale: ALL_LOCALES, limit: 1 })
+            )[0]
           : await strapi.documents(UID_MENU).findOne({ ...params, documentId });
 
       if (!menu) {
@@ -113,13 +116,15 @@ const menuService = factories.createCoreService(
     async exists(documentId: string): Promise<boolean> {
       const isLocalized: boolean = getService(strapi, 'i18n').isEnabled();
       const anyLocale = isLocalized ? { locale: ALL_LOCALES } : {};
-      const menu = await strapi.documents(UID_MENU).findFirst({
+      // `findFirst` does not accept the `*` locale, `findMany` does.
+      const menus = await strapi.documents(UID_MENU).findMany({
         filters: { documentId },
         fields: ['documentId'],
+        limit: 1,
         ...anyLocale,
       });
 
-      return Boolean(menu);
+      return menus.length > 0;
     },
 
     async assertSlugAvailable(
