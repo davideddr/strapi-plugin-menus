@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Optional localization of menus and menu items with the new `i18n` option (default `false`, behaviour unchanged). Each locale of a menu has its own title, slug and items; slugs are unique per locale; `locale` is supported by every endpoint, and `DELETE` accepts `locale=*`. Existing menus get the default locale when the option is enabled.
+- Admin panel: locale selector in the list and in the editor, locales of each menu in the list, creation of a missing locale, "Fill in from another locale". Relation inputs only list entries of the menu locale.
+
 ## 1.2.0
 
 - Deleted menu items are listed under the tree and can be restored, with their sub-items, until the menu is saved. A restored item goes last among its former siblings, or becomes a root item if its parent was deleted too.
