@@ -13,7 +13,7 @@ export interface MenuItemVersion extends ExistingItem {
   parent?: { documentId: string } | null;
 }
 
-interface FindByMenuOptions {
+export interface FindByMenuOptions {
   status?: DocumentStatus;
   /** Also returns `updatedAt` and the `documentId` of the parent of each item. */
   withTree?: boolean;
