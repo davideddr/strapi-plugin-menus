@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Optional Draft & Publish for menus with the new `draftAndPublish` option (default `false`, nothing changes when it is disabled). Saving writes only the drafts; menus are published, unpublished and reverted to the published version ("Discard changes") together with their items. The admin panel shows the status of menus, and a new `Publish` permission is registered.
+- Content API: with Draft & Publish, `GET /api/menus` returns the published version by default and accepts `status=draft`; `POST`/`PUT` save the draft and also publish with `status=published`. The `status` param is added to the documentation plugin spec.
+- Enabling the option on existing menus needs no manual migration: they stay published and their drafts are rebuilt at the next start.
+
 ## 1.2.0
 
 - Deleted menu items are listed under the tree and can be restored, with their sub-items, until the menu is saved. A restored item goes last among its former siblings, or becomes a root item if its parent was deleted too.

@@ -45,3 +45,7 @@ Admin routes are now protected by RBAC. Grant `Read`, `Create`, `Update` and `De
 ### Schema change
 
 The `parent` relation of menu items is now `manyToOne` instead of `oneToOne`, which matches how it has always been used (many children share a parent). Both are stored in the same `menu_items_parent_lnk` link table, with the same columns and indexes, so existing data is not affected. This was verified on SQLite; as for any upgrade, try it on a copy of your production database first.
+
+### Enabling Draft & Publish
+
+Draft & Publish is disabled by default, as in `strapi-plugin-menus`, so the migration above is not affected. Migrate first with the option disabled and check your menus; then set `draftAndPublish: true` and restart. Existing menus and items stay published and visible in the Content API, their drafts are created at that start, and the new `Publish` permission must be granted to the roles that publish menus. See "Draft & Publish" in the README.

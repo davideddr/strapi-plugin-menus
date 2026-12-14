@@ -22,6 +22,7 @@ This package is a rewrite for Strapi 5 of [`strapi-plugin-menus`](https://github
 - Deleted menu items, with their sub-items, can be restored until the menu is saved.
 - `title`, `url` and link `target` for every menu item.
 - Custom menu item attributes and form layouts: text, numbers, booleans, dates, enumerations, JSON, media, relations and custom fields.
+- Optional Draft & Publish: menus and their items are saved as a draft and published together.
 - Consumable REST API with an optional nested output.
 - Admin RBAC permissions.
 
@@ -53,10 +54,11 @@ npm run build
 
 ## Configuration
 
-| Property   | Type (default)    | Description                                        |
-| ---------- | ----------------- | -------------------------------------------------- |
-| `maxDepth` | `number` (`null`) | Limits how deep menu items can be nested.          |
-| `layouts`  | `object` (`{}`)   | Form layouts for custom menu item attributes.      |
+| Property          | Type (default)      | Description                                                               |
+| ----------------- | ------------------- | ------------------------------------------------------------------------- |
+| `maxDepth`        | `number` (`null`)   | Limits how deep menu items can be nested.                                 |
+| `draftAndPublish` | `boolean` (`false`) | Enables Draft & Publish on menus, see [Draft & Publish](#draft--publish). |
+| `layouts`         | `object` (`{}`)     | Form layouts for custom menu item attributes.                             |
 
 ```ts
 // config/plugins.ts
@@ -82,9 +84,26 @@ export default () => ({
 
 The configuration is validated when Strapi starts.
 
+### Draft & Publish
+
+With `draftAndPublish: true`, menus use the Strapi 5 Draft & Publish:
+
+- **Save** only changes the draft of the menu and of its items. An item deleted and saved stays in the published menu until the menu is published.
+- **Publish** publishes the menu together with its items. Items deleted from the draft are deleted from the published menu too.
+- **Unpublish** removes the published version of the menu and of its items; the draft is kept.
+- **Discard changes** reverts the draft of the menu and of its items to the published version, restoring deleted items and removing items never published.
+
+The admin panel shows the status of every menu (Draft, Published, Modified). Publishing and unpublishing require the `Publish` permission, which only exists while the option is enabled; discarding changes requires `Update`.
+
+Enabling the option on a project with existing menus needs no manual step: at the next start Strapi keeps the existing menus and items as the published version and creates their drafts, so the Content API keeps returning them. The plugin then rebuilds the drafts of every menu from the published version, so `root_menu` and `parent` point to the right drafts. Grant the new `Publish` permission to the roles that publish menus. As for any change of the database schema, try it on a copy of your database first.
+
+Disabling the option again is handled by Strapi as for any content type: the published versions are kept and **the drafts are deleted**, so menus never published and changes not published are lost.
+
 ## Permissions
 
 The plugin registers four admin permissions in **Settings → Roles → Plugins → Menus**: `Read`, `Create`, `Update` and `Delete`. Super admins have them all; other roles must be granted them to see and edit menus.
+
+With `draftAndPublish` enabled, a fifth permission, `Publish`, is registered.
 
 The public REST API is governed by the Users & Permissions plugin: enable `find` and `findOne` for `Menu` and `Menu-item` in **Settings → Users & Permissions → Roles**.
 
@@ -225,6 +244,14 @@ export default {
 `:id` is the `documentId`. All the standard params (`filters`, `populate`, `fields`, `sort`, `pagination`) are supported and, as with any other content type, nothing is populated by default.
 
 > Relations of menu items to content types with Draft & Publish follow the usual Strapi 5 rules: the REST API returns the published version of the related entry, so a relation to an entry that has never been published is returned as `null`.
+
+### Draft & Publish
+
+With `draftAndPublish` enabled:
+
+- `GET /api/menus` and `GET /api/menus/:id` return the published version of menus and of their items. Menus never published are not returned. Add `status=draft` to get the drafts.
+- `POST /api/menus` and `PUT /api/menus/:id` always save the draft. Add `status=published` to publish the menu and its items as well; the published version is then returned.
+- `/api/menus/items` follows the standard Strapi 5 Draft & Publish behavior of a single document. To publish the items of a menu together and in the right order, publish the menu.
 
 ### Get a menu by slug
 
