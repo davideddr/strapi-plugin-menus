@@ -1,9 +1,18 @@
 import type { Core } from '@strapi/strapi';
 
 import { PLUGIN_ID } from './constants';
+import {
+  detectDraftAndPublishEnabled,
+  enableDraftAndPublish,
+} from './migrations/draft-and-publish';
 import documentationService from './services/documentation';
 
 const register = ({ strapi }: { strapi: Core.Strapi }) => {
+  if (strapi.config.get(`plugin::${PLUGIN_ID}.draftAndPublish`) === true) {
+    enableDraftAndPublish(strapi);
+    detectDraftAndPublishEnabled(strapi);
+  }
+
   const documentation = strapi.plugin('documentation');
 
   if (!documentation) {

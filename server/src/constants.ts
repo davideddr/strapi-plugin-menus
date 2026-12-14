@@ -9,6 +9,7 @@ export const ACTIONS = {
   create: `plugin::${PLUGIN_ID}.create`,
   update: `plugin::${PLUGIN_ID}.update`,
   delete: `plugin::${PLUGIN_ID}.delete`,
+  publish: `plugin::${PLUGIN_ID}.publish`,
 } as const;
 
 /**

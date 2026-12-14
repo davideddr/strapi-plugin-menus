@@ -26,6 +26,12 @@ describe('validateConfig', () => {
     expect(() => validateConfig({ maxDepth: 1.5 })).toThrow(/maxDepth/);
   });
 
+  it('accepts a boolean draftAndPublish only', () => {
+    expect(() => validateConfig({ draftAndPublish: true })).not.toThrow();
+    expect(() => validateConfig({ draftAndPublish: false })).not.toThrow();
+    expect(() => validateConfig({ draftAndPublish: 'true' as any })).toThrow(/draftAndPublish/);
+  });
+
   it('rejects invalid layouts', () => {
     expect(() => validateConfig({ layouts: { menuItem: { link: {} as any } } })).toThrow(/array/);
     expect(() => validateConfig({ layouts: { menuItem: { link: [{} as any] } } })).toThrow(/input/);

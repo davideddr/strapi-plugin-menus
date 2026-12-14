@@ -2,6 +2,7 @@ import type { Core } from '@strapi/strapi';
 import { errors } from '@strapi/utils';
 
 import { UID_MENU } from '../constants';
+import { getDocumentParams, isDraftAndPublishEnabled } from '../utils/document-params';
 import { getService } from '../utils/get-service';
 
 const toPositiveInt = (value: unknown, fallback: number) => {
@@ -26,6 +27,20 @@ const getAdminPopulate = (strapi: Core.Strapi) =>
 const SORTABLE_FIELDS = ['title', 'slug', 'createdAt', 'updatedAt'];
 
 /**
+ * Response with a single menu. With Draft & Publish enabled, `meta` holds the
+ * publication status of the menu.
+ */
+const toMenuResponse = async (strapi: Core.Strapi, menu: any) => {
+  if (!isDraftAndPublishEnabled(strapi)) {
+    return { data: menu };
+  }
+
+  const meta = await getService(strapi, 'menu').getPublicationMeta([menu.documentId]);
+
+  return { data: menu, meta: meta.get(menu.documentId) };
+};
+
+/**
  * Controller for the admin panel. Admin routes are protected by RBAC policies, so
  * data is read and written with the Document Service directly.
  */
@@ -34,7 +49,7 @@ const adminController = ({ strapi }: { strapi: Core.Strapi }) => ({
     const configService = getService(strapi, 'config');
 
     ctx.body = {
-      config: configService.get(),
+      config: { ...configService.get(), draftAndPublish: isDraftAndPublishEnabled(strapi) },
       schema: await configService.schema(),
     };
   },
@@ -57,19 +72,27 @@ const adminController = ({ strapi }: { strapi: Core.Strapi }) => ({
 
     const [results, total] = await Promise.all([
       strapi.documents(UID_MENU).findMany({
+        ...getDocumentParams(strapi),
         filters,
         sort,
         start: (page - 1) * pageSize,
         limit: pageSize,
         populate: { items: { fields: ['documentId'] } },
       }),
-      strapi.documents(UID_MENU).count({ filters }),
+      strapi.documents(UID_MENU).count({ ...getDocumentParams(strapi), filters }),
     ]);
+
+    const publicationMeta = isDraftAndPublishEnabled(strapi)
+      ? await getService(strapi, 'menu').getPublicationMeta(
+          results.map((menu: any) => menu.documentId)
+        )
+      : null;
 
     ctx.body = {
       results: results.map(({ items, ...menu }: any) => ({
         ...menu,
         itemsCount: Array.isArray(items) ? items.length : 0,
+        ...(publicationMeta ? { status: publicationMeta.get(menu.documentId)?.status } : {}),
       })),
       pagination: {
         page,
@@ -82,6 +105,7 @@ const adminController = ({ strapi }: { strapi: Core.Strapi }) => ({
 
   async findOne(ctx: any) {
     const menu = await strapi.documents(UID_MENU).findOne({
+      ...getDocumentParams(strapi),
       documentId: ctx.params.documentId,
       populate: getAdminPopulate(strapi),
     });
@@ -90,7 +114,7 @@ const adminController = ({ strapi }: { strapi: Core.Strapi }) => ({
       return ctx.notFound();
     }
 
-    ctx.body = { data: menu };
+    ctx.body = await toMenuResponse(strapi, menu);
   },
 
   async create(ctx: any) {
@@ -135,6 +159,42 @@ const adminController = ({ strapi }: { strapi: Core.Strapi }) => ({
     }
 
     ctx.body = { data: menu };
+  },
+
+  async publish(ctx: any) {
+    const menu = await getService(strapi, 'menu').publish(ctx.params.documentId, {
+      populate: getAdminPopulate(strapi),
+    });
+
+    if (!menu) {
+      return ctx.notFound();
+    }
+
+    ctx.body = await toMenuResponse(strapi, menu);
+  },
+
+  async unpublish(ctx: any) {
+    const menu = await getService(strapi, 'menu').unpublish(ctx.params.documentId, {
+      populate: getAdminPopulate(strapi),
+    });
+
+    if (!menu) {
+      return ctx.notFound();
+    }
+
+    ctx.body = await toMenuResponse(strapi, menu);
+  },
+
+  async discardDraft(ctx: any) {
+    const menu = await getService(strapi, 'menu').discardDraft(ctx.params.documentId, {
+      populate: getAdminPopulate(strapi),
+    });
+
+    if (!menu) {
+      return ctx.notFound();
+    }
+
+    ctx.body = await toMenuResponse(strapi, menu);
   },
 
   async generateUid(ctx: any) {

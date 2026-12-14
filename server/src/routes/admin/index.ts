@@ -44,6 +44,24 @@ export default () => ({
       config: can(ACTIONS.create),
     },
     {
+      method: 'POST',
+      path: '/:documentId/publish',
+      handler: 'admin.publish',
+      config: can(ACTIONS.publish),
+    },
+    {
+      method: 'POST',
+      path: '/:documentId/unpublish',
+      handler: 'admin.unpublish',
+      config: can(ACTIONS.publish),
+    },
+    {
+      method: 'POST',
+      path: '/:documentId/discard',
+      handler: 'admin.discardDraft',
+      config: can(ACTIONS.update),
+    },
+    {
       method: 'GET',
       path: '/:documentId',
       handler: 'admin.findOne',

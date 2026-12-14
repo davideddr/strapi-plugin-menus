@@ -60,6 +60,43 @@ const invalid = (message: string, details?: Record<string, unknown>): never => {
 };
 
 /**
+ * Sorts items so that every parent comes before its children (topological sort).
+ * A parent that is not part of `items` is ignored, so its children are treated as
+ * root items. Throws if the parent relations contain a cycle.
+ */
+export const sortParentsFirst = <T>(
+  items: T[],
+  getRef: (item: T) => string,
+  getParentRef: (item: T) => string | null | undefined
+): T[] => {
+  const refs = new Set(items.map(getRef));
+  const sorted: T[] = [];
+  const done = new Set<string>();
+  let pending = items;
+
+  while (pending.length) {
+    const ready = pending.filter((item) => {
+      const parentRef = getParentRef(item);
+
+      return !parentRef || !refs.has(parentRef) || done.has(parentRef);
+    });
+
+    if (!ready.length) {
+      invalid('Menu items contain a circular parent relation');
+    }
+
+    ready.forEach((item) => {
+      sorted.push(item);
+      done.add(getRef(item));
+    });
+
+    pending = pending.filter((item) => !done.has(getRef(item)));
+  }
+
+  return sorted;
+};
+
+/**
  * Computes which menu items must be deleted, created and updated so the menu ends
  * up containing exactly `input`. Items to save are sorted so that every parent is
  * saved before its children, which lets new items reference new parents.
@@ -220,25 +257,11 @@ export const planItemsSync = (
     }
   });
 
-  // Topological sort: parents first. Anything left unsorted is part of a cycle.
-  const toSave: ItemToSave[] = [];
-  const saved = new Set<string>();
-  let pending = resolved;
-
-  while (pending.length) {
-    const ready = pending.filter((item) => item.parentRef === null || saved.has(item.parentRef));
-
-    if (!ready.length) {
-      invalid('Menu items contain a circular parent relation');
-    }
-
-    ready.forEach((item) => {
-      toSave.push(item);
-      saved.add(item.ref);
-    });
-
-    pending = pending.filter((item) => !saved.has(item.ref));
-  }
+  const toSave = sortParentsFirst(
+    resolved,
+    (item) => item.ref,
+    (item) => item.parentRef
+  );
 
   const keptDocumentIds = new Set(resolved.map((item) => item.documentId).filter(Boolean));
   const toDelete = existing.filter((item) => !keptDocumentIds.has(item.documentId));
