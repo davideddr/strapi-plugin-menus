@@ -5,6 +5,7 @@ import type {
   ConfigResponse,
   MenuEntity,
   MenuListItem,
+  MenuResponse,
   Pagination,
   RelationSearchResponse,
 } from '../types';
@@ -32,9 +33,8 @@ const menusApi = adminApi
         ],
       }),
 
-      menusGetMenu: builder.query<MenuEntity, string>({
+      menusGetMenu: builder.query<MenuResponse, string>({
         query: (documentId) => `/${PLUGIN_ID}/${documentId}`,
-        transformResponse: (response: { data: MenuEntity }) => response.data,
         providesTags: (_result, _error, documentId) => [
           { type: 'MenusMenu' as const, id: documentId },
         ],
@@ -64,6 +64,30 @@ const menusApi = adminApi
 
       menusDeleteMenu: builder.mutation<MenuEntity, string>({
         query: (documentId) => ({ url: `/${PLUGIN_ID}/${documentId}`, method: 'DELETE' }),
+        invalidatesTags: (_result, _error, documentId) => [
+          { type: 'MenusMenu', id: 'LIST' },
+          { type: 'MenusMenu', id: documentId },
+        ],
+      }),
+
+      menusPublishMenu: builder.mutation<MenuResponse, string>({
+        query: (documentId) => ({ url: `/${PLUGIN_ID}/${documentId}/publish`, method: 'POST' }),
+        invalidatesTags: (_result, _error, documentId) => [
+          { type: 'MenusMenu', id: 'LIST' },
+          { type: 'MenusMenu', id: documentId },
+        ],
+      }),
+
+      menusUnpublishMenu: builder.mutation<MenuResponse, string>({
+        query: (documentId) => ({ url: `/${PLUGIN_ID}/${documentId}/unpublish`, method: 'POST' }),
+        invalidatesTags: (_result, _error, documentId) => [
+          { type: 'MenusMenu', id: 'LIST' },
+          { type: 'MenusMenu', id: documentId },
+        ],
+      }),
+
+      menusDiscardDraft: builder.mutation<MenuResponse, string>({
+        query: (documentId) => ({ url: `/${PLUGIN_ID}/${documentId}/discard`, method: 'POST' }),
         invalidatesTags: (_result, _error, documentId) => [
           { type: 'MenusMenu', id: 'LIST' },
           { type: 'MenusMenu', id: documentId },
@@ -108,6 +132,9 @@ export const {
   useMenusCreateMenuMutation: useCreateMenuMutation,
   useMenusUpdateMenuMutation: useUpdateMenuMutation,
   useMenusDeleteMenuMutation: useDeleteMenuMutation,
+  useMenusPublishMenuMutation: usePublishMenuMutation,
+  useMenusUnpublishMenuMutation: useUnpublishMenuMutation,
+  useMenusDiscardDraftMutation: useDiscardDraftMutation,
   useMenusGenerateSlugMutation: useGenerateSlugMutation,
   useLazyMenusCheckSlugAvailabilityQuery: useLazyCheckSlugAvailabilityQuery,
   useLazyMenusSearchRelationsQuery: useLazySearchRelationsQuery,

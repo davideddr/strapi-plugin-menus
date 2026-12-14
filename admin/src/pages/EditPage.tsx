@@ -18,6 +18,8 @@ import { Check } from '@strapi/icons';
 import { FieldRenderer } from '../components/FieldRenderer';
 import { SlugInput } from '../components/fields/SlugInput';
 import { MenuItemsManager } from '../components/MenuItemsManager';
+import { MenuStatusBadge } from '../components/MenuStatusBadge';
+import { PublicationActions } from '../components/PublicationActions';
 import { PERMISSIONS } from '../constants';
 import { PLUGIN_ID } from '../pluginId';
 import {
@@ -31,7 +33,8 @@ import { getLayoutFields, getMenuItemLayout } from '../utils/fields-layout';
 import { createValidationSchema, toCloneValues, toFormValues, toPayload } from '../utils/form';
 import { getTranslation } from '../utils/getTranslation';
 
-const EDIT_PERMISSIONS = [...PERMISSIONS.create, ...PERMISSIONS.update];
+// `useRBAC` returns `can<Action>` flags, e.g. `canPublish` for `plugin::menus.publish`.
+const EDIT_PERMISSIONS = [...PERMISSIONS.create, ...PERMISSIONS.update, ...PERMISSIONS.publish];
 
 const EMPTY_VALUES: MenuFormValues = { title: '', slug: '', items: [] };
 
@@ -55,7 +58,7 @@ const EditPage = ({ mode }: EditPageProps) => {
     _unstableFormatValidationErrors: formatValidationErrors,
   } = useAPIErrorHandler();
   const {
-    allowedActions: { canCreate, canUpdate },
+    allowedActions: { canCreate, canUpdate, canPublish },
   } = useRBAC(EDIT_PERMISSIONS);
 
   const configQuery = useGetMenusConfigQuery();
@@ -65,6 +68,9 @@ const EditPage = ({ mode }: EditPageProps) => {
 
   const config = configQuery.data?.config;
   const schema = configQuery.data?.schema;
+  const menu = menuQuery.data?.data;
+  const status =
+    mode === 'edit' && config?.draftAndPublish ? menuQuery.data?.meta?.status : undefined;
 
   const layout = React.useMemo(
     () => (config && schema ? getMenuItemLayout(config, schema) : []),
@@ -77,14 +83,14 @@ const EditPage = ({ mode }: EditPageProps) => {
   );
 
   const initialValues = React.useMemo(() => {
-    if (mode === 'create' || !menuQuery.data || !schema) {
+    if (mode === 'create' || !menu || !schema) {
       return EMPTY_VALUES;
     }
 
-    const values = toFormValues(menuQuery.data, schema);
+    const values = toFormValues(menu, schema);
 
     return mode === 'clone' ? toCloneValues(values) : values;
-  }, [mode, menuQuery.data, schema]);
+  }, [mode, menu, schema]);
 
   const canSave = mode === 'edit' ? canUpdate : canCreate;
 
@@ -131,6 +137,17 @@ const EditPage = ({ mode }: EditPageProps) => {
 
   const title = formatMessage(TITLES[mode]);
 
+  const renderSaveButton = (isSubmitting: boolean, modified: boolean) => (
+    <Button
+      type="submit"
+      startIcon={<Check />}
+      loading={isSubmitting}
+      disabled={!modified && mode === 'edit'}
+    >
+      {formatMessage({ id: getTranslation('ui.save'), defaultMessage: 'Save' })}
+    </Button>
+  );
+
   return (
     <Page.Main>
       <Page.Title>{title}</Page.Title>
@@ -142,22 +159,28 @@ const EditPage = ({ mode }: EditPageProps) => {
         onSubmit={handleSubmit}
         disabled={!canSave}
       >
-        {({ isSubmitting, modified }) => (
+        {({ isSubmitting, modified, resetForm }) => (
           <>
             <Layouts.Header
               title={mode === 'edit' ? initialValues.title || title : title}
               subtitle={mode === 'edit' ? title : undefined}
               navigationAction={<BackButton fallback={`/plugins/${PLUGIN_ID}`} />}
+              secondaryAction={status ? <MenuStatusBadge status={status} /> : undefined}
               primaryAction={
-                canSave ? (
-                  <Button
-                    type="submit"
-                    startIcon={<Check />}
-                    loading={isSubmitting}
-                    disabled={!modified && mode === 'edit'}
-                  >
-                    {formatMessage({ id: getTranslation('ui.save'), defaultMessage: 'Save' })}
-                  </Button>
+                status ? (
+                  <Flex gap={2}>
+                    <PublicationActions
+                      documentId={documentId as string}
+                      status={status}
+                      modified={modified}
+                      canPublish={canPublish}
+                      canUpdate={canUpdate}
+                      onDiscarded={(res) => resetForm(toFormValues(res.data, schema))}
+                    />
+                    {canSave && renderSaveButton(isSubmitting, modified)}
+                  </Flex>
+                ) : canSave ? (
+                  renderSaveButton(isSubmitting, modified)
                 ) : undefined
               }
             />

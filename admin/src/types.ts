@@ -21,6 +21,8 @@ export interface FieldLayout {
 
 export interface PluginConfig {
   maxDepth: number | null;
+  /** Whether Draft & Publish is enabled for menus. */
+  draftAndPublish?: boolean;
   layouts: {
     menuItem?: Record<string, FieldLayout[]>;
   };
@@ -54,6 +56,8 @@ export interface ConfigResponse {
   schema: PluginSchema;
 }
 
+export type MenuStatus = 'draft' | 'published' | 'modified';
+
 export interface MenuListItem {
   id: number;
   documentId: string;
@@ -62,6 +66,8 @@ export interface MenuListItem {
   itemsCount: number;
   createdAt: string;
   updatedAt: string;
+  /** Only with Draft & Publish enabled. */
+  status?: MenuStatus;
 }
 
 export interface Pagination {
@@ -89,6 +95,19 @@ export interface MenuEntity {
   slug: string;
   items: MenuItemEntity[];
   [key: string]: unknown;
+}
+
+/**
+ * Publication status of a menu, only returned with Draft & Publish enabled.
+ */
+export interface MenuMeta {
+  status: MenuStatus;
+  publishedAt: string | null;
+}
+
+export interface MenuResponse {
+  data: MenuEntity;
+  meta?: MenuMeta;
 }
 
 /**
