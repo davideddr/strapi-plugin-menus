@@ -12,6 +12,7 @@ import {
 } from '@strapi/design-system';
 import { Cross } from '@strapi/icons';
 
+import { useMenuLocale } from '../../hooks/useMenuLocale';
 import { useLazySearchRelationsQuery } from '../../services/api';
 import type { AttributeSchema, RelationValue } from '../../types';
 import { getTranslation } from '../../utils/getTranslation';
@@ -44,6 +45,8 @@ const RelationInput = ({
   const [page, setPage] = React.useState(1);
   const [options, setOptions] = React.useState<RelationValue[]>([]);
   const [searchRelations, { data, isFetching }] = useLazySearchRelationsQuery();
+  // Localized targets only list the entries of the menu locale.
+  const { locale } = useMenuLocale();
 
   const field = name.split('.').pop() as string;
   const relations = React.useMemo(() => (Array.isArray(value) ? value : []), [value]);
@@ -60,6 +63,7 @@ const RelationInput = ({
         page: nextPage,
         pageSize: PAGE_SIZE,
         omit: relations.map((relation) => relation.documentId),
+        ...(locale ? { locale } : {}),
       })
         .unwrap()
         .then((response) => {
@@ -72,7 +76,7 @@ const RelationInput = ({
           setOptions([]);
         });
     },
-    [field, relations, searchRelations]
+    [field, relations, locale, searchRelations]
   );
 
   React.useEffect(() => {
