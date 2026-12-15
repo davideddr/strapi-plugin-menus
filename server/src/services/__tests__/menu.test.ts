@@ -13,6 +13,7 @@ vi.mock('@strapi/strapi', () => ({
   },
 }));
 import menuService from '../menu';
+import i18nService from '../i18n';
 import menuItemService from '../menu-item';
 
 type Entry = { id: number; documentId: string; parent?: { documentId: string } | null };
@@ -28,8 +29,11 @@ const createStrapi = ({
   draftItems = [] as Entry[],
   publishedItems = [] as Entry[],
   publishedMenu = true,
+  localized = false,
 }) => {
   const calls: string[] = [];
+  /** Locale passed to every Document Service call that changes data. */
+  const locales: Array<string | undefined> = [];
   const findManyParams: any[] = [];
   const services: Record<string, any> = {};
 
@@ -37,6 +41,7 @@ const createStrapi = ({
     uid,
     kind: 'collectionType',
     options: { draftAndPublish },
+    ...(localized ? { pluginOptions: { i18n: { localized: true } } } : {}),
     attributes: { title: { type: 'string' }, root_menu: {}, parent: {} },
   });
 
@@ -56,7 +61,10 @@ const createStrapi = ({
       findManyParams.push(params);
 
       if (uid !== UID_MENU_ITEM) {
-        return [];
+        // `exists` looks the menu up with `findMany`.
+        const documentId = params.filters?.documentId;
+
+        return typeof documentId === 'string' ? [{ documentId }] : [];
       }
 
       return params.status === 'published' ? publishedItems : draftItems;
@@ -83,10 +91,25 @@ const createStrapi = ({
     }),
   });
 
+  const MUTATIONS = ['create', 'update', 'delete', 'publish', 'unpublish', 'discardDraft'];
+  const recordingDocuments = (uid: string) => {
+    const service: any = documents(uid);
+
+    MUTATIONS.forEach((name) => {
+      const fn = service[name];
+      service[name] = async (params: any) => {
+        locales.push(params.locale);
+        return fn(params);
+      };
+    });
+
+    return service;
+  };
+
   const strapi: any = {
     contentType: model,
     getModel: model,
-    documents,
+    documents: recordingDocuments,
     db: {
       transaction: (cb: () => unknown) => cb(),
       query: () => ({
@@ -101,8 +124,17 @@ const createStrapi = ({
   services.menu = menuService({ strapi });
   services['menu-item'] = menuItemService({ strapi });
   services.uid = { checkAvailability: async () => true };
+  services.i18n = i18nService({ strapi });
+  services.locales = { findByCode: async (code: string) => (code === 'xx' ? null : { code }) };
 
-  return { strapi, calls, findManyParams, menu: services.menu, menuItem: services['menu-item'] };
+  return {
+    strapi,
+    calls,
+    locales,
+    findManyParams,
+    menu: services.menu,
+    menuItem: services['menu-item'],
+  };
 };
 
 const item = (documentId: string, parent: string | null = null, id = 0): Entry => ({
@@ -239,5 +271,56 @@ describe('menu service without Draft & Publish', () => {
     await expect(ctx.menu.publish('m1')).rejects.toThrow(/not enabled/);
     await expect(ctx.menu.unpublish('m1')).rejects.toThrow(/not enabled/);
     await expect(ctx.menu.discardDraft('m1')).rejects.toThrow(/not enabled/);
+  });
+});
+
+describe('menu service with Draft & Publish and i18n', () => {
+  const localized = () =>
+    createStrapi({
+      localized: true,
+      draftItems: [item('b', 'a'), item('a')],
+      publishedItems: [item('a'), item('x')],
+    });
+
+  it('publishes only the given locale, in every call', async () => {
+    const ctx = localized();
+
+    await ctx.menu.publish('m1', { locale: 'it' });
+
+    expect(ctx.calls).toEqual([
+      'delete:item:x',
+      'publish:menu:m1',
+      'publish:item:a',
+      'publish:item:b',
+    ]);
+    expect(ctx.locales.every((locale) => locale === 'it')).toBe(true);
+    expect(
+      ctx.findManyParams.filter((params) => params.filters?.root_menu).map((p) => p.locale)
+    ).toEqual(['it', 'it']);
+  });
+
+  it('unpublishes and discards the draft of the given locale', async () => {
+    const ctx = localized();
+
+    await ctx.menu.unpublish('m1', { locale: 'fr' });
+    await ctx.menu.discardDraft('m1', { locale: 'fr' });
+
+    expect(ctx.locales.length).toBeGreaterThan(0);
+    expect(ctx.locales.every((locale) => locale === 'fr')).toBe(true);
+  });
+
+  it('saves the draft of the given locale and checks the menu in every locale', async () => {
+    const ctx = localized();
+
+    await ctx.menu.update('m1', { data: { title: 'Menu' }, locale: 'it' });
+
+    expect(ctx.locales).toEqual(['it']);
+    expect(ctx.findManyParams[0]).toMatchObject({ locale: '*', status: 'draft' });
+  });
+
+  it('rejects an unknown locale', async () => {
+    const ctx = localized();
+
+    await expect(ctx.menu.publish('m1', { locale: 'xx' })).rejects.toThrow(/not found/);
   });
 });

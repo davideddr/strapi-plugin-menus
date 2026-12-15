@@ -12,15 +12,18 @@ import {
   useRBAC,
   type FormHelpers,
 } from '@strapi/strapi/admin';
-import { Box, Button, Flex, Grid } from '@strapi/design-system';
+import { Box, Button, Flex, Grid, Typography } from '@strapi/design-system';
 import { Check } from '@strapi/icons';
 
 import { FieldRenderer } from '../components/FieldRenderer';
+import { FillFromLocale } from '../components/FillFromLocale';
+import { LocaleSelect } from '../components/LocaleSelect';
 import { SlugInput } from '../components/fields/SlugInput';
 import { MenuItemsManager } from '../components/MenuItemsManager';
 import { MenuStatusBadge } from '../components/MenuStatusBadge';
 import { PublicationActions } from '../components/PublicationActions';
 import { PERMISSIONS } from '../constants';
+import { useMenuLocale } from '../hooks/useMenuLocale';
 import { PLUGIN_ID } from '../pluginId';
 import {
   useCreateMenuMutation,
@@ -61,14 +64,23 @@ const EditPage = ({ mode }: EditPageProps) => {
     allowedActions: { canCreate, canUpdate, canPublish },
   } = useRBAC(EDIT_PERMISSIONS);
 
+  const {
+    isEnabled: isI18nEnabled,
+    isLoading: isLocaleLoading,
+    locale,
+    locales,
+    setLocale,
+  } = useMenuLocale();
   const configQuery = useGetMenusConfigQuery();
-  const menuQuery = useGetMenuQuery(documentId as string, { skip: mode === 'create' });
+  const menuQuery = useGetMenuQuery(
+    { documentId: documentId as string, ...(locale ? { locale } : {}) },
+    { skip: mode === 'create' || isLocaleLoading }
+  );
   const [createMenu] = useCreateMenuMutation();
   const [updateMenu] = useUpdateMenuMutation();
 
   const config = configQuery.data?.config;
   const schema = configQuery.data?.schema;
-  const menu = menuQuery.data?.data;
   const status =
     mode === 'edit' && config?.draftAndPublish ? menuQuery.data?.meta?.status : undefined;
 
@@ -82,6 +94,11 @@ const EditPage = ({ mode }: EditPageProps) => {
     [layout]
   );
 
+  const menu = menuQuery.data?.data ?? null;
+  const availableLocales = menuQuery.data?.meta?.availableLocales;
+  // The menu exists in other locales only: saving creates the current locale.
+  const isMissingLocale = isI18nEnabled && mode === 'edit' && Boolean(menuQuery.data) && !menu;
+
   const initialValues = React.useMemo(() => {
     if (mode === 'create' || !menu || !schema) {
       return EMPTY_VALUES;
@@ -93,6 +110,7 @@ const EditPage = ({ mode }: EditPageProps) => {
   }, [mode, menu, schema]);
 
   const canSave = mode === 'edit' ? canUpdate : canCreate;
+  const localeParam = locale ? { locale } : {};
 
   const handleSubmit = async (
     values: MenuFormValues,
@@ -101,8 +119,8 @@ const EditPage = ({ mode }: EditPageProps) => {
     const data = toPayload(values, schema!);
     const res =
       mode === 'edit'
-        ? await updateMenu({ documentId: documentId as string, data })
-        : await createMenu({ data });
+        ? await updateMenu({ documentId: documentId as string, data, ...localeParam })
+        : await createMenu({ data, ...localeParam });
 
     if ('error' in res) {
       const error = res.error as any;
@@ -123,11 +141,14 @@ const EditPage = ({ mode }: EditPageProps) => {
     if (mode === 'edit') {
       resetForm(toFormValues(res.data, schema!));
     } else {
-      navigate(`/plugins/${PLUGIN_ID}/edit/${res.data.documentId}`, { replace: true });
+      navigate(
+        `/plugins/${PLUGIN_ID}/edit/${res.data.documentId}${locale ? `?locale=${locale}` : ''}`,
+        { replace: true }
+      );
     }
   };
 
-  if (configQuery.isLoading || menuQuery.isLoading) {
+  if (configQuery.isLoading || isLocaleLoading || menuQuery.isLoading) {
     return <Page.Loading />;
   }
 
@@ -136,13 +157,16 @@ const EditPage = ({ mode }: EditPageProps) => {
   }
 
   const title = formatMessage(TITLES[mode]);
+  const fillLocales = locales.filter(
+    (item) => item.code !== locale && availableLocales?.includes(item.code)
+  );
 
   const renderSaveButton = (isSubmitting: boolean, modified: boolean) => (
     <Button
       type="submit"
       startIcon={<Check />}
       loading={isSubmitting}
-      disabled={!modified && mode === 'edit'}
+      disabled={!modified && mode === 'edit' && !isMissingLocale}
     >
       {formatMessage({ id: getTranslation('ui.save'), defaultMessage: 'Save' })}
     </Button>
@@ -152,7 +176,7 @@ const EditPage = ({ mode }: EditPageProps) => {
     <Page.Main>
       <Page.Title>{title}</Page.Title>
       <Form<MenuFormValues>
-        key={`${mode}-${documentId ?? 'new'}`}
+        key={`${mode}-${documentId ?? 'new'}-${locale ?? ''}`}
         method={mode === 'edit' ? 'PUT' : 'POST'}
         initialValues={initialValues}
         validationSchema={validationSchema}
@@ -163,19 +187,41 @@ const EditPage = ({ mode }: EditPageProps) => {
           <>
             <Layouts.Header
               title={mode === 'edit' ? initialValues.title || title : title}
+              secondaryAction={
+                isI18nEnabled || status ? (
+                  <Flex gap={2}>
+                    {status && <MenuStatusBadge status={status} />}
+                    {isI18nEnabled && (
+                      <LocaleSelect
+                        value={locale}
+                        locales={locales}
+                        availableLocales={mode === 'edit' ? availableLocales : undefined}
+                        onChange={setLocale}
+                      />
+                    )}
+                    {mode === 'edit' && canSave && fillLocales.length > 0 && (
+                      <FillFromLocale
+                        documentId={documentId as string}
+                        locales={fillLocales}
+                        schema={schema}
+                      />
+                    )}
+                  </Flex>
+                ) : undefined
+              }
               subtitle={mode === 'edit' ? title : undefined}
               navigationAction={<BackButton fallback={`/plugins/${PLUGIN_ID}`} />}
-              secondaryAction={status ? <MenuStatusBadge status={status} /> : undefined}
               primaryAction={
                 status ? (
                   <Flex gap={2}>
                     <PublicationActions
                       documentId={documentId as string}
+                      locale={locale}
                       status={status}
                       modified={modified}
                       canPublish={canPublish}
                       canUpdate={canUpdate}
-                      onDiscarded={(res) => resetForm(toFormValues(res.data, schema))}
+                      onDiscarded={(res) => res.data && resetForm(toFormValues(res.data, schema))}
                     />
                     {canSave && renderSaveButton(isSubmitting, modified)}
                   </Flex>
@@ -186,6 +232,20 @@ const EditPage = ({ mode }: EditPageProps) => {
             />
             <Layouts.Content>
               <Flex direction="column" alignItems="stretch" gap={6}>
+                {isMissingLocale && (
+                  <Box background="primary100" hasRadius borderColor="primary200" padding={4}>
+                    <Typography textColor="primary700">
+                      {formatMessage(
+                        {
+                          id: getTranslation('ui.locale.missing'),
+                          defaultMessage:
+                            'This menu does not exist in {locale} yet. Fill it in, or fill it in from another locale, and save to create it.',
+                        },
+                        { locale: locales.find((item) => item.code === locale)?.name ?? locale }
+                      )}
+                    </Typography>
+                  </Box>
+                )}
                 <Box background="neutral0" hasRadius shadow="tableShadow" padding={6}>
                   <Grid.Root gap={4}>
                     <Grid.Item col={6} s={12} direction="column" alignItems="stretch">

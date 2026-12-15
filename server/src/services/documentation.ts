@@ -2,6 +2,7 @@ import type { Core, UID } from '@strapi/strapi';
 
 import { UID_MENU, UID_MENU_ITEM, UID_UPLOAD_FILE } from '../constants';
 import { isDraftAndPublishEnabled } from '../utils/document-params';
+import { isLocalizedSchema } from '../utils/localize-schema';
 
 const SPEC_NESTING_LIMIT = 3;
 
@@ -143,6 +144,20 @@ const documentationService = ({ strapi }: { strapi: Core.Strapi }) => ({
       schema: { type: 'string' },
     };
 
+    // Only documented when menus are localized, see the `i18n` option.
+    const localeParams = isLocalizedSchema(strapi.getModel(UID_MENU))
+      ? [
+          {
+            name: 'locale',
+            in: 'query',
+            description:
+              'Locale of the menu, defaults to the default locale. `DELETE` also accepts `*` to delete every locale.',
+            required: false,
+            schema: { type: 'string' },
+          },
+        ]
+      : [];
+
     const menuRequestBody = {
       required: true,
       content: {
@@ -191,7 +206,7 @@ const documentationService = ({ strapi }: { strapi: Core.Strapi }) => ({
             summary: 'Get a list of menus',
             description:
               'Common parameters such as `populate`, `filters`, `sort` and `pagination` are also available.',
-            parameters: [nestedParam, ...readStatusParams],
+            parameters: [nestedParam, ...readStatusParams, ...localeParams],
             responses: {
               200: {
                 description: 'A list of menus',
@@ -212,7 +227,7 @@ const documentationService = ({ strapi }: { strapi: Core.Strapi }) => ({
           post: {
             tags: ['Menu'],
             summary: 'Create a menu',
-            ...(writeStatusParams.length ? { parameters: writeStatusParams } : {}),
+            parameters: [...writeStatusParams, ...localeParams],
             requestBody: menuRequestBody,
             responses: { 200: menuResponse('The created menu') },
           },
@@ -222,20 +237,21 @@ const documentationService = ({ strapi }: { strapi: Core.Strapi }) => ({
             tags: ['Menu'],
             summary: 'Get a menu',
             description: 'Common parameters such as `populate` and `fields` are also available.',
-            parameters: [idParam, nestedParam, ...readStatusParams],
+            parameters: [idParam, nestedParam, ...readStatusParams, ...localeParams],
             responses: { 200: menuResponse('A menu') },
           },
           put: {
             tags: ['Menu'],
             summary: 'Update a menu',
-            parameters: [idParam, ...writeStatusParams],
+            description: 'With `locale`, a locale that does not exist yet is created.',
+            parameters: [idParam, ...writeStatusParams, ...localeParams],
             requestBody: menuRequestBody,
             responses: { 200: menuResponse('The updated menu') },
           },
           delete: {
             tags: ['Menu'],
             summary: 'Delete a menu',
-            parameters: [idParam],
+            parameters: [idParam, ...localeParams],
             responses: { 200: menuResponse('The deleted menu') },
           },
         },

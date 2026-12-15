@@ -23,6 +23,7 @@ export interface PluginConfig {
   maxDepth: number | null;
   /** Whether Draft & Publish is enabled for menus. */
   draftAndPublish?: boolean;
+  i18n?: boolean;
   layouts: {
     menuItem?: Record<string, FieldLayout[]>;
   };
@@ -54,6 +55,21 @@ export interface PluginSchema {
 export interface ConfigResponse {
   config: PluginConfig;
   schema: PluginSchema;
+  /**
+   * Whether menus are localized: the `i18n` option is enabled and the i18n plugin
+   * is available.
+   */
+  i18nEnabled?: boolean;
+}
+
+/**
+ * A locale of the i18n plugin, as returned by `GET /i18n/locales`.
+ */
+export interface Locale {
+  id: number;
+  name: string;
+  code: string;
+  isDefault: boolean;
 }
 
 export type MenuStatus = 'draft' | 'published' | 'modified';
@@ -64,6 +80,10 @@ export interface MenuListItem {
   title: string;
   slug: string;
   itemsCount: number;
+  /**
+   * Locales in which the menu exists, only when menus are localized.
+   */
+  locales?: string[];
   createdAt: string;
   updatedAt: string;
   /** Only with Draft & Publish enabled. */
@@ -98,15 +118,22 @@ export interface MenuEntity {
 }
 
 /**
- * Publication status of a menu, only returned with Draft & Publish enabled.
+ * Meta of a menu returned by the admin API. With Draft & Publish enabled it holds
+ * the publication status of the menu; when menus are localized, the locales in
+ * which the menu exists.
  */
 export interface MenuMeta {
-  status: MenuStatus;
-  publishedAt: string | null;
+  status?: MenuStatus;
+  publishedAt?: string | null;
+  availableLocales?: string[];
 }
 
+/**
+ * A menu returned by the admin API. When menus are localized, `data` is `null` if
+ * the menu does not exist in the requested locale but exists in others.
+ */
 export interface MenuResponse {
-  data: MenuEntity;
+  data: MenuEntity | null;
   meta?: MenuMeta;
 }
 

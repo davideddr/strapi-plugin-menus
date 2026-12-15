@@ -2,6 +2,7 @@ import type { Core } from '@strapi/strapi';
 import { contentTypes as contentTypesUtils } from '@strapi/utils';
 
 import { UID_MENU, UID_MENU_ITEM } from '../constants';
+import { ALL_LOCALES } from '../utils/document-params';
 import { getService } from '../utils/get-service';
 
 type ContentTypes = Record<string, any> | undefined;
@@ -75,20 +76,23 @@ export const rebuildDrafts = async (strapi: Core.Strapi) => {
 
   isPending = false;
 
+  // Every locale of every menu, when menus are localized.
+  const isLocalized = getService(strapi, 'i18n').isEnabled();
   const menus = (await strapi.documents(UID_MENU).findMany({
     status: 'published',
-    fields: ['documentId'],
-  } as any)) as unknown as Array<{ documentId: string }>;
+    fields: isLocalized ? ['documentId', 'locale'] : ['documentId'],
+    ...(isLocalized ? { locale: ALL_LOCALES } : {}),
+  } as any)) as unknown as Array<{ documentId: string; locale?: string | null }>;
 
   let failed = 0;
 
-  for (const { documentId } of menus) {
+  for (const { documentId, locale } of menus) {
     try {
-      await getService(strapi, 'menu').discardDraft(documentId);
+      await getService(strapi, 'menu').discardDraft(documentId, isLocalized ? { locale } : {});
     } catch (error) {
       failed += 1;
       strapi.log.error(
-        `[menus] Could not rebuild the draft of menu ${documentId}: ${(error as Error).message}. ` +
+        `[menus] Could not rebuild the draft of menu ${documentId}${locale ? ` (${locale})` : ''}: ${(error as Error).message}. ` +
           'Its published version is not affected; use "Discard changes" in the admin panel to rebuild it.'
       );
     }

@@ -12,11 +12,13 @@ import {
   useQueryParams,
   useRBAC,
 } from '@strapi/strapi/admin';
-import { Button, Dialog, Flex, IconButton, Typography } from '@strapi/design-system';
+import { Badge, Button, Dialog, Flex, IconButton, Typography } from '@strapi/design-system';
 import { Duplicate, Pencil, Plus, Trash } from '@strapi/icons';
 
+import { LocaleSelect } from '../components/LocaleSelect';
 import { MenuStatusBadge } from '../components/MenuStatusBadge';
 import { PERMISSIONS } from '../constants';
+import { useMenuLocale } from '../hooks/useMenuLocale';
 import { useDeleteMenuMutation, useGetMenusConfigQuery, useGetMenusQuery } from '../services/api';
 import type { MenuListItem } from '../types';
 import { getTranslation } from '../utils/getTranslation';
@@ -29,6 +31,7 @@ interface ListQuery {
   pageSize?: string;
   sort?: string;
   _q?: string;
+  locale?: string;
 }
 
 const ListPage = () => {
@@ -36,23 +39,31 @@ const ListPage = () => {
   const navigate = useNavigate();
   const { toggleNotification } = useNotification();
   const { _unstableFormatAPIError: formatAPIError } = useAPIErrorHandler();
-  const [{ query }] = useQueryParams<ListQuery>();
+  const [{ query }, setQuery] = useQueryParams<ListQuery>();
+  const { isEnabled: isI18nEnabled, isLoading: isLocaleLoading, locale, locales } = useMenuLocale();
   const {
     allowedActions: { canCreate, canUpdate, canDelete },
   } = useRBAC(LIST_PERMISSIONS);
 
-  const { data, isLoading, isFetching, error } = useGetMenusQuery({
-    page: query.page ?? 1,
-    pageSize: query.pageSize ?? 10,
-    sort: query.sort ?? 'title:ASC',
-    _q: query._q,
-  });
+  const { data, isLoading, isFetching, error } = useGetMenusQuery(
+    {
+      page: query.page ?? 1,
+      pageSize: query.pageSize ?? 10,
+      sort: query.sort ?? 'title:ASC',
+      _q: query._q,
+      ...(locale ? { locale } : {}),
+    },
+    { skip: isLocaleLoading }
+  );
   const [deleteMenu] = useDeleteMenuMutation();
   const { data: configData } = useGetMenusConfigQuery();
   const hasDraftAndPublish = configData?.config.draftAndPublish === true;
 
   const menus = data?.results ?? [];
   const pagination = data?.pagination;
+
+  // Links keep the current locale, so that pages open in the same locale.
+  const withLocale = (path: string) => (locale ? `${path}?locale=${locale}` : path);
 
   const headers: Table.Header<MenuListItem, any>[] = [
     {
@@ -70,6 +81,18 @@ const ListPage = () => {
       label: formatMessage({ id: getTranslation('form.label.items'), defaultMessage: 'Items' }),
       sortable: false,
     },
+    ...(isI18nEnabled
+      ? [
+          {
+            name: 'locales' as const,
+            label: formatMessage({
+              id: getTranslation('ui.locales'),
+              defaultMessage: 'Locales',
+            }),
+            sortable: false,
+          },
+        ]
+      : []),
     {
       name: 'updatedAt',
       label: formatMessage({ id: getTranslation('ui.updatedAt'), defaultMessage: 'Last update' }),
@@ -87,7 +110,7 @@ const ListPage = () => {
   ];
 
   const handleDelete = async (menu: MenuListItem) => {
-    const res = await deleteMenu(menu.documentId);
+    const res = await deleteMenu({ documentId: menu.documentId, locale });
 
     if ('error' in res) {
       toggleNotification({ type: 'danger', message: formatAPIError(res.error as any) });
@@ -103,7 +126,7 @@ const ListPage = () => {
     });
   };
 
-  if (isLoading) {
+  if (isLoading || isLocaleLoading) {
     return <Page.Loading />;
   }
 
@@ -124,7 +147,7 @@ const ListPage = () => {
         })}
         primaryAction={
           canCreate ? (
-            <Button tag={Link} to="create" startIcon={<Plus />}>
+            <Button tag={Link} to={withLocale('create')} startIcon={<Plus />}>
               {formatMessage({
                 id: getTranslation('ui.create.menu'),
                 defaultMessage: 'Create new menu',
@@ -141,6 +164,15 @@ const ListPage = () => {
               defaultMessage: 'Search menus',
             })}
           />
+        }
+        endActions={
+          isI18nEnabled ? (
+            <LocaleSelect
+              value={locale}
+              locales={locales}
+              onChange={(nextLocale) => setQuery({ locale: nextLocale, page: '1' })}
+            />
+          ) : undefined
         }
       />
       <Layouts.Content>
@@ -172,7 +204,9 @@ const ListPage = () => {
                   <Table.Row
                     key={menu.documentId}
                     cursor={canUpdate ? 'pointer' : undefined}
-                    onClick={canUpdate ? () => navigate(`edit/${menu.documentId}`) : undefined}
+                    onClick={
+                      canUpdate ? () => navigate(withLocale(`edit/${menu.documentId}`)) : undefined
+                    }
                   >
                     <Table.Cell>
                       <Typography textColor="neutral800" fontWeight="bold">
@@ -194,6 +228,17 @@ const ListPage = () => {
                         )}
                       </Typography>
                     </Table.Cell>
+                    {isI18nEnabled && (
+                      <Table.Cell>
+                        <Flex gap={1} wrap="wrap">
+                          {(menu.locales ?? []).map((code) => (
+                            <Badge key={code} active={code === locale}>
+                              {code}
+                            </Badge>
+                          ))}
+                        </Flex>
+                      </Table.Cell>
+                    )}
                     <Table.Cell>
                       <Typography textColor="neutral800">
                         {formatDate(menu.updatedAt, { dateStyle: 'medium', timeStyle: 'short' })}
@@ -209,7 +254,7 @@ const ListPage = () => {
                         {canUpdate && (
                           <IconButton
                             tag={Link}
-                            to={`edit/${menu.documentId}`}
+                            to={withLocale(`edit/${menu.documentId}`)}
                             variant="ghost"
                             label={formatMessage({
                               id: getTranslation('ui.edit'),
@@ -222,7 +267,7 @@ const ListPage = () => {
                         {canCreate && (
                           <IconButton
                             tag={Link}
-                            to={`clone/${menu.documentId}`}
+                            to={withLocale(`clone/${menu.documentId}`)}
                             variant="ghost"
                             label={formatMessage({
                               id: getTranslation('ui.clone'),

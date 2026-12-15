@@ -8,6 +8,7 @@ This package is a rewrite for Strapi 5 of [`strapi-plugin-menus`](https://github
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Configuration](#configuration)
+- [Localization](#localization)
 - [Permissions](#permissions)
 - [Extending menu items](#extending-menu-items)
 - [API usage](#api-usage)
@@ -24,6 +25,7 @@ This package is a rewrite for Strapi 5 of [`strapi-plugin-menus`](https://github
 - Custom menu item attributes and form layouts: text, numbers, booleans, dates, enumerations, JSON, media, relations and custom fields.
 - Optional Draft & Publish: menus and their items are saved as a draft and published together.
 - Consumable REST API with an optional nested output.
+- Optional localization (i18n): a menu per locale, each with its own items, with a locale selector and "Fill in from another locale" in the admin panel.
 - Admin RBAC permissions.
 
 ## Requirements
@@ -58,6 +60,7 @@ npm run build
 | ----------------- | ------------------- | ------------------------------------------------------------------------- |
 | `maxDepth`        | `number` (`null`)   | Limits how deep menu items can be nested.                                 |
 | `draftAndPublish` | `boolean` (`false`) | Enables Draft & Publish on menus, see [Draft & Publish](#draft--publish). |
+| `i18n`            | `boolean` (`false`) | Localizes menus and menu items. See [Localization](#localization).        |
 | `layouts`         | `object` (`{}`)     | Form layouts for custom menu item attributes.                             |
 
 ```ts
@@ -98,6 +101,37 @@ The admin panel shows the status of every menu (Draft, Published, Modified). Pub
 Enabling the option on a project with existing menus needs no manual step: at the next start Strapi keeps the existing menus and items as the published version and creates their drafts, so the Content API keeps returning them. The plugin then rebuilds the drafts of every menu from the published version, so `root_menu` and `parent` point to the right drafts. Grant the new `Publish` permission to the roles that publish menus. As for any change of the database schema, try it on a copy of your database first.
 
 Disabling the option again is handled by Strapi as for any content type: the published versions are kept and **the drafts are deleted**, so menus never published and changes not published are lost.
+
+## Localization
+
+Set `i18n: true` to localize menus with the Strapi i18n plugin (enabled by default in Strapi 5):
+
+```ts
+// config/plugins.ts
+export default () => ({
+  menus: {
+    config: {
+      i18n: true,
+    },
+  },
+});
+```
+
+- Menus and menu items become localized content types. Each locale of a menu has the same `documentId`, its own `title` and `slug`, and its own tree of items.
+- Slugs are unique per locale, so the same slug can be used in every locale.
+- Relations of menu items to localized content types point to the entry in the locale of the item. In the admin panel, relation inputs only list entries of the menu locale.
+- In the admin panel, the list and the editor have a locale selector. A menu that does not exist in the selected locale yet can be created from the editor, filling it in by hand or from another locale.
+- Menu attributes added with a schema extension are localized too, unless they set `pluginOptions: { i18n: { localized: false } }`.
+
+**Existing menus.** When the option is enabled on a project that already has menus, Strapi assigns the default locale to them (and to their items) on the next start; nothing else is needed. The plugin also runs the same check at every start for entries without a locale.
+
+**Disabling the option** makes Strapi delete every menu and menu item that is not in the default locale, as for any content type whose localization is turned off. Back up your database first.
+
+If the i18n plugin is disabled, the option is ignored with a warning.
+
+### Draft & Publish and localization together
+
+Both options can be enabled together. Draft & Publish then works per locale, as in the Content Manager: each locale of a menu has its own draft and published version, and saving, publishing, unpublishing and discarding changes only affect the selected locale. With `locale=*`, `DELETE` deletes every locale, both drafts and published versions. When both options are enabled at the same start, the default locale is assigned to the existing menus first, then their drafts are rebuilt.
 
 ## Permissions
 
@@ -149,9 +183,7 @@ export default () => ({
     config: {
       layouts: {
         menuItem: {
-          link: [
-            { input: { name: 'page', type: 'relation', label: 'Page' }, grid: { col: 6 } },
-          ],
+          link: [{ input: { name: 'page', type: 'relation', label: 'Page' }, grid: { col: 6 } }],
           appearance: [
             { input: { name: 'icon', type: 'media', label: 'Icon' } },
             { input: { name: 'featured', type: 'bool', label: 'Featured' } },
@@ -190,19 +222,19 @@ Omit `input` to add white space with `grid` only.
 
 ### Supported field types
 
-| Field          | Schema type                                   | Input type                             |
-| -------------- | --------------------------------------------- | -------------------------------------- |
-| Text           | `string`, `text`                              | `text`, `string`, `textarea`           |
-| Email          | `email`                                       | `email`                                |
-| Password       | `password`                                    | `password`                             |
-| Number         | `integer`, `biginteger`, `float`, `decimal`   | `number`                               |
-| Boolean        | `boolean`                                     | `bool`, `boolean`, `checkbox`          |
-| Date           | `date`, `time`, `datetime`                    | `date`, `time`, `datetime`             |
-| Enumeration    | `enumeration`                                 | `select`, `enumeration`                |
-| JSON           | `json`                                        | `json`                                 |
-| Media          | `media`                                       | `media`                                |
-| Relation       | `relation`                                    | `relation`                             |
-| Custom field   | `customField`                                 | `customField` (with `customField` uid) |
+| Field        | Schema type                                 | Input type                             |
+| ------------ | ------------------------------------------- | -------------------------------------- |
+| Text         | `string`, `text`                            | `text`, `string`, `textarea`           |
+| Email        | `email`                                     | `email`                                |
+| Password     | `password`                                  | `password`                             |
+| Number       | `integer`, `biginteger`, `float`, `decimal` | `number`                               |
+| Boolean      | `boolean`                                   | `bool`, `boolean`, `checkbox`          |
+| Date         | `date`, `time`, `datetime`                  | `date`, `time`, `datetime`             |
+| Enumeration  | `enumeration`                               | `select`, `enumeration`                |
+| JSON         | `json`                                      | `json`                                 |
+| Media        | `media`                                     | `media`                                |
+| Relation     | `relation`                                  | `relation`                             |
+| Custom field | `customField`                               | `customField` (with `customField` uid) |
 
 Rich text attributes are edited with a plain textarea, unless a plugin registers a `wysiwyg` field in the admin panel. Components, dynamic zones and blocks are not supported.
 
@@ -228,20 +260,27 @@ export default {
 
 ## API usage
 
-| Method   | Endpoint               | Description           |
-| -------- | ---------------------- | --------------------- |
-| `GET`    | `/api/menus`           | List menus            |
-| `GET`    | `/api/menus/:id`       | Get a menu            |
-| `POST`   | `/api/menus`           | Create a menu         |
-| `PUT`    | `/api/menus/:id`       | Update a menu         |
-| `DELETE` | `/api/menus/:id`       | Delete a menu         |
-| `GET`    | `/api/menus/items`     | List menu items       |
-| `GET`    | `/api/menus/items/:id` | Get a menu item       |
-| `POST`   | `/api/menus/items`     | Create a menu item    |
-| `PUT`    | `/api/menus/items/:id` | Update a menu item    |
-| `DELETE` | `/api/menus/items/:id` | Delete a menu item    |
+| Method   | Endpoint               | Description        |
+| -------- | ---------------------- | ------------------ |
+| `GET`    | `/api/menus`           | List menus         |
+| `GET`    | `/api/menus/:id`       | Get a menu         |
+| `POST`   | `/api/menus`           | Create a menu      |
+| `PUT`    | `/api/menus/:id`       | Update a menu      |
+| `DELETE` | `/api/menus/:id`       | Delete a menu      |
+| `GET`    | `/api/menus/items`     | List menu items    |
+| `GET`    | `/api/menus/items/:id` | Get a menu item    |
+| `POST`   | `/api/menus/items`     | Create a menu item |
+| `PUT`    | `/api/menus/items/:id` | Update a menu item |
+| `DELETE` | `/api/menus/items/:id` | Delete a menu item |
 
 `:id` is the `documentId`. All the standard params (`filters`, `populate`, `fields`, `sort`, `pagination`) are supported and, as with any other content type, nothing is populated by default.
+
+With [localization](#localization), every endpoint also accepts `locale` (defaults to the default locale):
+
+- `GET /api/menus?locale=it` and `GET /api/menus/:id?locale=it` return the menus in that locale, with their items;
+- `POST /api/menus?locale=it` creates a menu in that locale;
+- `PUT /api/menus/:id?locale=it` updates that locale of the menu, or creates it if the menu only exists in other locales;
+- `DELETE /api/menus/:id?locale=it` deletes that locale of the menu with its items; `locale=*` deletes every locale.
 
 > Relations of menu items to content types with Draft & Publish follow the usual Strapi 5 rules: the REST API returns the published version of the related entry, so a relation to an entry that has never been published is returned as `null`.
 
@@ -320,9 +359,27 @@ Clients that still expect the Strapi 4 format (`data.attributes`) can send the `
     "title": "Main menu",
     "slug": "main-menu",
     "items": [
-      { "documentId": "c7vdrcw0yl3fq0dcrypdv8sp", "order": 0, "title": "Products", "url": "/products", "parent": null },
-      { "tempId": "new-1", "order": 0, "title": "New arrivals", "url": "/products/new", "parent": "c7vdrcw0yl3fq0dcrypdv8sp" },
-      { "tempId": "new-2", "order": 0, "title": "Sale", "url": "/products/new/sale", "parent": "new-1" }
+      {
+        "documentId": "c7vdrcw0yl3fq0dcrypdv8sp",
+        "order": 0,
+        "title": "Products",
+        "url": "/products",
+        "parent": null
+      },
+      {
+        "tempId": "new-1",
+        "order": 0,
+        "title": "New arrivals",
+        "url": "/products/new",
+        "parent": "c7vdrcw0yl3fq0dcrypdv8sp"
+      },
+      {
+        "tempId": "new-2",
+        "order": 0,
+        "title": "Sale",
+        "url": "/products/new/sale",
+        "parent": "new-1"
+      }
     ]
   }
 }

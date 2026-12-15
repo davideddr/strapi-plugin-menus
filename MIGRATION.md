@@ -42,6 +42,10 @@ Admin routes are now protected by RBAC. Grant `Read`, `Create`, `Update` and `De
 
 `layouts` works as before. Custom fields registered with the Strapi 5 custom fields API are supported, and so are media and relation fields.
 
+### 5. Localization (optional)
+
+Migrated menus keep working without localization. To localize them, set `i18n: true` in the plugin config after the migration has completed and Strapi has started once: on the next start, Strapi assigns the default locale to existing menus and menu items. See the README.
+
 ### Schema change
 
 The `parent` relation of menu items is now `manyToOne` instead of `oneToOne`, which matches how it has always been used (many children share a parent). Both are stored in the same `menu_items_parent_lnk` link table, with the same columns and indexes, so existing data is not affected. This was verified on SQLite; as for any upgrade, try it on a copy of your production database first.

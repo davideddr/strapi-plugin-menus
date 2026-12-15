@@ -14,6 +14,8 @@ import { getTranslation } from '../utils/getTranslation';
 
 interface PublicationActionsProps {
   documentId: string;
+  /** Locale of the menu, when menus are localized. */
+  locale?: string;
   status: MenuStatus;
   /** Whether the form has unsaved changes. */
   modified: boolean;
@@ -31,6 +33,7 @@ type PendingAction = 'unpublish' | 'discard' | null;
  */
 const PublicationActions = ({
   documentId,
+  locale,
   status,
   modified,
   canPublish,
@@ -44,6 +47,7 @@ const PublicationActions = ({
   const [unpublishMenu] = useUnpublishMenuMutation();
   const [discardDraft] = useDiscardDraftMutation();
   const [pendingAction, setPendingAction] = React.useState<PendingAction>(null);
+  const args = { documentId, ...(locale ? { locale } : {}) };
 
   const notifyResult = (
     res: { data: MenuResponse } | { error: unknown },
@@ -59,14 +63,14 @@ const PublicationActions = ({
   };
 
   const handlePublish = async () => {
-    notifyResult(await publishMenu(documentId), {
+    notifyResult(await publishMenu(args), {
       id: getTranslation('ui.published'),
       defaultMessage: 'Published',
     });
   };
 
   const handleUnpublish = async () => {
-    notifyResult(await unpublishMenu(documentId), {
+    notifyResult(await unpublishMenu(args), {
       id: getTranslation('ui.unpublished'),
       defaultMessage: 'Unpublished',
     });
@@ -74,7 +78,7 @@ const PublicationActions = ({
   };
 
   const handleDiscard = async () => {
-    const res = await discardDraft(documentId);
+    const res = await discardDraft(args);
 
     if (
       notifyResult(res, { id: getTranslation('ui.discarded'), defaultMessage: 'Changes discarded' })

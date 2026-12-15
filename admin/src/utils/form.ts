@@ -138,6 +138,20 @@ export const toCloneValues = (values: MenuFormValues): MenuFormValues => {
   };
 };
 
+/**
+ * Form values to fill a new locale of a menu from another locale: same title,
+ * slug and tree, with every item turned into a new item of the new locale.
+ */
+export const toFillValues = (values: MenuFormValues): MenuFormValues => {
+  const clone = toCloneValues(values);
+
+  return {
+    ...clone,
+    slug: values.slug,
+    items: clone.items.map(({ locale: _locale, localizations: _localizations, ...item }) => item),
+  };
+};
+
 const toMediaPayload = (value: unknown) => {
   if (Array.isArray(value)) {
     return value.map((asset) => asset?.id).filter(Boolean);

@@ -5,6 +5,9 @@
 - Optional Draft & Publish for menus with the new `draftAndPublish` option (default `false`, nothing changes when it is disabled). Saving writes only the drafts; menus are published, unpublished and reverted to the published version ("Discard changes") together with their items. The admin panel shows the status of menus, and a new `Publish` permission is registered.
 - Content API: with Draft & Publish, `GET /api/menus` returns the published version by default and accepts `status=draft`; `POST`/`PUT` save the draft and also publish with `status=published`. The `status` param is added to the documentation plugin spec.
 - Enabling the option on existing menus needs no manual migration: they stay published and their drafts are rebuilt at the next start.
+- Optional localization of menus and menu items with the new `i18n` option (default `false`, behaviour unchanged). Each locale of a menu has its own title, slug and items; slugs are unique per locale; `locale` is supported by every endpoint, and `DELETE` accepts `locale=*`. Existing menus get the default locale when the option is enabled.
+- Admin panel: locale selector in the list and in the editor, locales of each menu in the list, creation of a missing locale, "Fill in from another locale". Relation inputs only list entries of the menu locale.
+- The two options can be enabled together: Draft & Publish then works per locale (each locale of a menu is saved, published, unpublished and reverted on its own).
 
 ## 1.2.0
 

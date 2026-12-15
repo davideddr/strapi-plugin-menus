@@ -6,6 +6,8 @@ describe('validateConfig', () => {
   it('accepts the default and valid configs', () => {
     expect(() => validateConfig({})).not.toThrow();
     expect(() => validateConfig({ maxDepth: null, layouts: {} })).not.toThrow();
+    expect(() => validateConfig({ i18n: true })).not.toThrow();
+    expect(() => validateConfig({ i18n: false })).not.toThrow();
     expect(() =>
       validateConfig({
         maxDepth: 2,
@@ -30,6 +32,11 @@ describe('validateConfig', () => {
     expect(() => validateConfig({ draftAndPublish: true })).not.toThrow();
     expect(() => validateConfig({ draftAndPublish: false })).not.toThrow();
     expect(() => validateConfig({ draftAndPublish: 'true' as any })).toThrow(/draftAndPublish/);
+  });
+
+  it('rejects a non boolean i18n', () => {
+    expect(() => validateConfig({ i18n: 'true' as any })).toThrow(/i18n/);
+    expect(() => validateConfig({ i18n: 1 as any })).toThrow(/i18n/);
   });
 
   it('rejects invalid layouts', () => {

@@ -2,9 +2,10 @@ import { factories, type Core } from '@strapi/strapi';
 
 import { MENU_ITEM_SYSTEM_RELATIONS, UID_MENU_ITEM } from '../constants';
 import {
+  documentParams,
   getDocumentParams,
   isDraftAndPublishEnabled,
-  type DocumentStatus,
+  type DocumentOptions,
 } from '../utils/document-params';
 import { planItemsSync, type ExistingItem, type ItemInput } from '../utils/items';
 
@@ -13,8 +14,7 @@ export interface MenuItemVersion extends ExistingItem {
   parent?: { documentId: string } | null;
 }
 
-export interface FindByMenuOptions {
-  status?: DocumentStatus;
+export interface FindByMenuOptions extends DocumentOptions {
   /** Also returns `updatedAt` and the `documentId` of the parent of each item. */
   withTree?: boolean;
 }
@@ -61,14 +61,16 @@ const menuItemService = factories.createCoreService(
 
     /**
      * Items of a menu. With Draft & Publish enabled, `status` selects the draft
-     * (default) or the published items.
+     * (default) or the published items. When menus are localized, only the items
+     * of the given locale are returned, or the items of every locale with
+     * `locale: '*'`.
      */
     async findByMenu(
       menuDocumentId: string,
-      { status = 'draft', withTree = false }: FindByMenuOptions = {}
+      { status = 'draft', withTree = false, ...options }: FindByMenuOptions = {}
     ): Promise<MenuItemVersion[]> {
       const items = await strapi.documents(UID_MENU_ITEM).findMany({
-        ...getDocumentParams(strapi, status),
+        ...getDocumentParams(strapi, status, options),
         filters: { root_menu: { documentId: menuDocumentId } },
         fields: withTree ? ['documentId', 'updatedAt'] : ['documentId'],
         ...(withTree ? { populate: { parent: { fields: ['documentId'] } } } : {}),
@@ -85,13 +87,13 @@ const menuItemService = factories.createCoreService(
      * With Draft & Publish enabled only the draft items are changed: an item
      * removed from the draft stays in the published menu until it is published.
      */
-    async syncItems(menuDocumentId: string, items: ItemInput[]) {
-      const existing = await this.findByMenu(menuDocumentId);
+    async syncItems(menuDocumentId: string, items: ItemInput[], options: DocumentOptions = {}) {
+      const existing = await this.findByMenu(menuDocumentId, options);
       const { toDelete, toSave } = planItemsSync(items, existing, this.getWritableAttributes());
-      const params = getDocumentParams(strapi);
+      const params = getDocumentParams(strapi, 'draft', options);
 
       for (const item of toDelete) {
-        await this.deleteDraft(item);
+        await this.deleteDraft(item, options);
       }
 
       const documentIdsByRef = new Map<string, string>();
@@ -111,14 +113,18 @@ const menuItemService = factories.createCoreService(
     },
 
     /**
-     * Deletes an item from the draft of a menu. Without Draft & Publish, or when
-     * the item has never been published, the whole document is deleted. Otherwise
-     * only the draft row is deleted, since the Document Service cannot delete a
-     * draft alone, and the published item is kept until the menu is published.
+     * Deletes an item from the draft of a menu, in the given locale. Without
+     * Draft & Publish, or when the item has never been published, the whole
+     * document (in that locale) is deleted. Otherwise only the draft row is
+     * deleted, since the Document Service cannot delete a draft alone, and the
+     * published item is kept until the menu is published.
      */
-    async deleteDraft(item: ExistingItem) {
+    async deleteDraft(item: ExistingItem, options: DocumentOptions = {}) {
+      const params = documentParams({ locale: options.locale });
+
       if (isDraftAndPublishEnabled(strapi)) {
         const published = await strapi.documents(UID_MENU_ITEM).findOne({
+          ...params,
           documentId: item.documentId,
           status: 'published',
           fields: ['documentId'],
@@ -130,25 +136,31 @@ const menuItemService = factories.createCoreService(
         }
       }
 
-      await strapi.documents(UID_MENU_ITEM).delete({ documentId: item.documentId });
+      await strapi.documents(UID_MENU_ITEM).delete({ ...params, documentId: item.documentId });
     },
 
     /**
-     * Deletes every item of a menu. With Draft & Publish enabled this includes
-     * the published items that are no longer in the draft.
+     * Deletes every item of a menu, in the given locale or in every locale with
+     * `locale: '*'`. With Draft & Publish enabled this includes the published
+     * items that are no longer in the draft.
      */
-    async deleteByMenu(menuDocumentId: string) {
-      const items = await this.findByMenu(menuDocumentId);
+    async deleteByMenu(menuDocumentId: string, options: DocumentOptions = {}) {
+      const locale = { locale: options.locale };
+      const items = await this.findByMenu(menuDocumentId, locale);
+      const params = documentParams(locale);
 
       if (isDraftAndPublishEnabled(strapi)) {
         const draftIds = new Set(items.map((item) => item.documentId));
-        const published = await this.findByMenu(menuDocumentId, { status: 'published' });
+        const published = await this.findByMenu(menuDocumentId, {
+          ...locale,
+          status: 'published',
+        });
 
         items.push(...published.filter((item) => !draftIds.has(item.documentId)));
       }
 
       for (const item of items) {
-        await strapi.documents(UID_MENU_ITEM).delete({ documentId: item.documentId });
+        await strapi.documents(UID_MENU_ITEM).delete({ documentId: item.documentId, ...params });
       }
     },
   })

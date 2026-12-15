@@ -1,5 +1,6 @@
 import config from './config';
 import documentation from './documentation';
+import i18n from './i18n';
 import menu from './menu';
 import menuItem from './menu-item';
 import relations from './relations';
@@ -8,6 +9,7 @@ import uid from './uid';
 const services = {
   config,
   documentation,
+  i18n,
   menu,
   'menu-item': menuItem,
   relations,

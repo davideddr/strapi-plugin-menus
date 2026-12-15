@@ -6,7 +6,13 @@ vi.mock('@strapi/strapi/admin', () => ({
 
 import type { MenuEntity, PluginSchema } from '../../types';
 import { getMenuItemLayout } from '../fields-layout';
-import { createValidationSchema, toCloneValues, toFormValues, toPayload } from '../form';
+import {
+  createValidationSchema,
+  toCloneValues,
+  toFillValues,
+  toFormValues,
+  toPayload,
+} from '../form';
 import { getLayoutFields } from '../fields-layout';
 
 const schema: PluginSchema = {
@@ -102,6 +108,25 @@ describe('form utils', () => {
     expect(clone.slug).toBe('');
     expect(root.documentId).toBeUndefined();
     expect(root.tempId).toMatch(/^create-/);
+    expect(child.parent).toBe(root.tempId);
+  });
+
+  it('fills a new locale from another locale, keeping slug and tree', () => {
+    const localized: MenuEntity = {
+      ...menu,
+      locale: 'en',
+      items: menu.items.map((item) => ({ ...item, locale: 'en', localizations: [] })),
+    };
+    const values = toFillValues(toFormValues(localized, schema));
+    const [root, child] = values.items;
+
+    expect(values.title).toBe('Main');
+    expect(values.slug).toBe('main');
+    expect(root.documentId).toBeUndefined();
+    expect(root.tempId).toMatch(/^create-/);
+    expect(root).not.toHaveProperty('locale');
+    expect(root).not.toHaveProperty('localizations');
+    expect(root.article).toEqual([{ documentId: 'art', label: 'Hello', id: 3 }]);
     expect(child.parent).toBe(root.tempId);
   });
 
