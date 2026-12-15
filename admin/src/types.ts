@@ -21,6 +21,8 @@ export interface FieldLayout {
 
 export interface PluginConfig {
   maxDepth: number | null;
+  /** Whether Draft & Publish is enabled for menus. */
+  draftAndPublish?: boolean;
   i18n?: boolean;
   layouts: {
     menuItem?: Record<string, FieldLayout[]>;
@@ -70,6 +72,8 @@ export interface Locale {
   isDefault: boolean;
 }
 
+export type MenuStatus = 'draft' | 'published' | 'modified';
+
 export interface MenuListItem {
   id: number;
   documentId: string;
@@ -82,6 +86,8 @@ export interface MenuListItem {
   locales?: string[];
   createdAt: string;
   updatedAt: string;
+  /** Only with Draft & Publish enabled. */
+  status?: MenuStatus;
 }
 
 export interface Pagination {
@@ -112,12 +118,23 @@ export interface MenuEntity {
 }
 
 /**
+ * Meta of a menu returned by the admin API. With Draft & Publish enabled it holds
+ * the publication status of the menu; when menus are localized, the locales in
+ * which the menu exists.
+ */
+export interface MenuMeta {
+  status?: MenuStatus;
+  publishedAt?: string | null;
+  availableLocales?: string[];
+}
+
+/**
  * A menu returned by the admin API. When menus are localized, `data` is `null` if
  * the menu does not exist in the requested locale but exists in others.
  */
 export interface MenuResponse {
   data: MenuEntity | null;
-  meta?: { availableLocales: string[] };
+  meta?: MenuMeta;
 }
 
 /**

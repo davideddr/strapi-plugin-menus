@@ -20,6 +20,8 @@ import { FillFromLocale } from '../components/FillFromLocale';
 import { LocaleSelect } from '../components/LocaleSelect';
 import { SlugInput } from '../components/fields/SlugInput';
 import { MenuItemsManager } from '../components/MenuItemsManager';
+import { MenuStatusBadge } from '../components/MenuStatusBadge';
+import { PublicationActions } from '../components/PublicationActions';
 import { PERMISSIONS } from '../constants';
 import { useMenuLocale } from '../hooks/useMenuLocale';
 import { PLUGIN_ID } from '../pluginId';
@@ -34,7 +36,8 @@ import { getLayoutFields, getMenuItemLayout } from '../utils/fields-layout';
 import { createValidationSchema, toCloneValues, toFormValues, toPayload } from '../utils/form';
 import { getTranslation } from '../utils/getTranslation';
 
-const EDIT_PERMISSIONS = [...PERMISSIONS.create, ...PERMISSIONS.update];
+// `useRBAC` returns `can<Action>` flags, e.g. `canPublish` for `plugin::menus.publish`.
+const EDIT_PERMISSIONS = [...PERMISSIONS.create, ...PERMISSIONS.update, ...PERMISSIONS.publish];
 
 const EMPTY_VALUES: MenuFormValues = { title: '', slug: '', items: [] };
 
@@ -58,7 +61,7 @@ const EditPage = ({ mode }: EditPageProps) => {
     _unstableFormatValidationErrors: formatValidationErrors,
   } = useAPIErrorHandler();
   const {
-    allowedActions: { canCreate, canUpdate },
+    allowedActions: { canCreate, canUpdate, canPublish },
   } = useRBAC(EDIT_PERMISSIONS);
 
   const {
@@ -78,6 +81,8 @@ const EditPage = ({ mode }: EditPageProps) => {
 
   const config = configQuery.data?.config;
   const schema = configQuery.data?.schema;
+  const status =
+    mode === 'edit' && config?.draftAndPublish ? menuQuery.data?.meta?.status : undefined;
 
   const layout = React.useMemo(
     () => (config && schema ? getMenuItemLayout(config, schema) : []),
@@ -156,6 +161,17 @@ const EditPage = ({ mode }: EditPageProps) => {
     (item) => item.code !== locale && availableLocales?.includes(item.code)
   );
 
+  const renderSaveButton = (isSubmitting: boolean, modified: boolean) => (
+    <Button
+      type="submit"
+      startIcon={<Check />}
+      loading={isSubmitting}
+      disabled={!modified && mode === 'edit' && !isMissingLocale}
+    >
+      {formatMessage({ id: getTranslation('ui.save'), defaultMessage: 'Save' })}
+    </Button>
+  );
+
   return (
     <Page.Main>
       <Page.Title>{title}</Page.Title>
@@ -167,19 +183,22 @@ const EditPage = ({ mode }: EditPageProps) => {
         onSubmit={handleSubmit}
         disabled={!canSave}
       >
-        {({ isSubmitting, modified }) => (
+        {({ isSubmitting, modified, resetForm }) => (
           <>
             <Layouts.Header
               title={mode === 'edit' ? initialValues.title || title : title}
               secondaryAction={
-                isI18nEnabled ? (
+                isI18nEnabled || status ? (
                   <Flex gap={2}>
-                    <LocaleSelect
-                      value={locale}
-                      locales={locales}
-                      availableLocales={mode === 'edit' ? availableLocales : undefined}
-                      onChange={setLocale}
-                    />
+                    {status && <MenuStatusBadge status={status} />}
+                    {isI18nEnabled && (
+                      <LocaleSelect
+                        value={locale}
+                        locales={locales}
+                        availableLocales={mode === 'edit' ? availableLocales : undefined}
+                        onChange={setLocale}
+                      />
+                    )}
                     {mode === 'edit' && canSave && fillLocales.length > 0 && (
                       <FillFromLocale
                         documentId={documentId as string}
@@ -193,15 +212,21 @@ const EditPage = ({ mode }: EditPageProps) => {
               subtitle={mode === 'edit' ? title : undefined}
               navigationAction={<BackButton fallback={`/plugins/${PLUGIN_ID}`} />}
               primaryAction={
-                canSave ? (
-                  <Button
-                    type="submit"
-                    startIcon={<Check />}
-                    loading={isSubmitting}
-                    disabled={!modified && mode === 'edit' && !isMissingLocale}
-                  >
-                    {formatMessage({ id: getTranslation('ui.save'), defaultMessage: 'Save' })}
-                  </Button>
+                status ? (
+                  <Flex gap={2}>
+                    <PublicationActions
+                      documentId={documentId as string}
+                      locale={locale}
+                      status={status}
+                      modified={modified}
+                      canPublish={canPublish}
+                      canUpdate={canUpdate}
+                      onDiscarded={(res) => res.data && resetForm(toFormValues(res.data, schema))}
+                    />
+                    {canSave && renderSaveButton(isSubmitting, modified)}
+                  </Flex>
+                ) : canSave ? (
+                  renderSaveButton(isSubmitting, modified)
                 ) : undefined
               }
             />

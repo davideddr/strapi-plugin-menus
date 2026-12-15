@@ -2,7 +2,12 @@ import type { Core } from '@strapi/strapi';
 import { errors } from '@strapi/utils';
 
 import { UID_MENU } from '../constants';
-import { documentParams } from '../utils/document-params';
+import {
+  documentParams,
+  getDocumentParams,
+  isDraftAndPublishEnabled,
+  type DocumentOptions,
+} from '../utils/document-params';
 import { getService } from '../utils/get-service';
 
 const toPositiveInt = (value: unknown, fallback: number) => {
@@ -27,6 +32,31 @@ const getAdminPopulate = (strapi: Core.Strapi) =>
 const SORTABLE_FIELDS = ['title', 'slug', 'createdAt', 'updatedAt'];
 
 /**
+ * Response with a single menu. With Draft & Publish enabled, `meta` holds the
+ * publication status of the menu (in the given locale when menus are localized).
+ * `meta` can be extended, e.g. with the locales of the menu.
+ */
+const toMenuResponse = async (
+  strapi: Core.Strapi,
+  menu: any,
+  options: DocumentOptions = {},
+  extraMeta?: Record<string, unknown>
+) => {
+  const publicationMeta =
+    menu && isDraftAndPublishEnabled(strapi)
+      ? (await getService(strapi, 'menu').getPublicationMeta([menu.documentId], options)).get(
+          menu.documentId
+        )
+      : undefined;
+
+  if (!publicationMeta && !extraMeta) {
+    return { data: menu };
+  }
+
+  return { data: menu, meta: { ...publicationMeta, ...extraMeta } };
+};
+
+/**
  * Document options of an admin request, read from the `locale` query param. They
  * are empty when menus are not localized.
  */
@@ -42,7 +72,7 @@ const adminController = ({ strapi }: { strapi: Core.Strapi }) => ({
     const configService = getService(strapi, 'config');
 
     ctx.body = {
-      config: configService.get(),
+      config: { ...configService.get(), draftAndPublish: isDraftAndPublishEnabled(strapi) },
       schema: await configService.schema(),
       i18nEnabled: getService(strapi, 'i18n').isEnabled(),
     };
@@ -63,10 +93,12 @@ const adminController = ({ strapi }: { strapi: Core.Strapi }) => ({
           ],
         }
       : {};
-    const params = documentParams(await getDocumentOptions(strapi, ctx));
+    const options = await getDocumentOptions(strapi, ctx);
+    const params = documentParams(options);
 
     const [results, total] = await Promise.all([
       strapi.documents(UID_MENU).findMany({
+        ...getDocumentParams(strapi),
         filters,
         sort,
         start: (page - 1) * pageSize,
@@ -74,8 +106,15 @@ const adminController = ({ strapi }: { strapi: Core.Strapi }) => ({
         populate: { items: { fields: ['documentId'] } },
         ...params,
       }),
-      strapi.documents(UID_MENU).count({ filters, ...params }),
+      strapi.documents(UID_MENU).count({ ...getDocumentParams(strapi), filters, ...params }),
     ]);
+
+    const publicationMeta = isDraftAndPublishEnabled(strapi)
+      ? await getService(strapi, 'menu').getPublicationMeta(
+          results.map((menu: any) => menu.documentId),
+          options
+        )
+      : null;
 
     const i18n = getService(strapi, 'i18n');
     const locales = await i18n.getAvailableLocales(results.map((menu: any) => menu.documentId));
@@ -84,6 +123,7 @@ const adminController = ({ strapi }: { strapi: Core.Strapi }) => ({
       results: results.map(({ items, ...menu }: any) => ({
         ...menu,
         itemsCount: Array.isArray(items) ? items.length : 0,
+        ...(publicationMeta ? { status: publicationMeta.get(menu.documentId)?.status } : {}),
         ...(i18n.isEnabled() ? { locales: locales.get(menu.documentId) ?? [] } : {}),
       })),
       pagination: {
@@ -102,10 +142,12 @@ const adminController = ({ strapi }: { strapi: Core.Strapi }) => ({
    */
   async findOne(ctx: any) {
     const { documentId } = ctx.params;
+    const options = await getDocumentOptions(strapi, ctx);
     const menu = await strapi.documents(UID_MENU).findOne({
+      ...getDocumentParams(strapi),
       documentId,
       populate: getAdminPopulate(strapi),
-      ...documentParams(await getDocumentOptions(strapi, ctx)),
+      ...documentParams(options),
     });
 
     const i18n = getService(strapi, 'i18n');
@@ -115,7 +157,7 @@ const adminController = ({ strapi }: { strapi: Core.Strapi }) => ({
         return ctx.notFound();
       }
 
-      ctx.body = { data: menu };
+      ctx.body = await toMenuResponse(strapi, menu, options);
       return;
     }
 
@@ -125,7 +167,7 @@ const adminController = ({ strapi }: { strapi: Core.Strapi }) => ({
       return ctx.notFound();
     }
 
-    ctx.body = { data: menu ?? null, meta: { availableLocales } };
+    ctx.body = await toMenuResponse(strapi, menu ?? null, options, { availableLocales });
   },
 
   async create(ctx: any) {
@@ -175,6 +217,48 @@ const adminController = ({ strapi }: { strapi: Core.Strapi }) => ({
     }
 
     ctx.body = { data: menu };
+  },
+
+  async publish(ctx: any) {
+    const options = await getDocumentOptions(strapi, ctx);
+    const menu = await getService(strapi, 'menu').publish(ctx.params.documentId, {
+      populate: getAdminPopulate(strapi),
+      ...documentParams(options),
+    });
+
+    if (!menu) {
+      return ctx.notFound();
+    }
+
+    ctx.body = await toMenuResponse(strapi, menu, options);
+  },
+
+  async unpublish(ctx: any) {
+    const options = await getDocumentOptions(strapi, ctx);
+    const menu = await getService(strapi, 'menu').unpublish(ctx.params.documentId, {
+      populate: getAdminPopulate(strapi),
+      ...documentParams(options),
+    });
+
+    if (!menu) {
+      return ctx.notFound();
+    }
+
+    ctx.body = await toMenuResponse(strapi, menu, options);
+  },
+
+  async discardDraft(ctx: any) {
+    const options = await getDocumentOptions(strapi, ctx);
+    const menu = await getService(strapi, 'menu').discardDraft(ctx.params.documentId, {
+      populate: getAdminPopulate(strapi),
+      ...documentParams(options),
+    });
+
+    if (!menu) {
+      return ctx.notFound();
+    }
+
+    ctx.body = await toMenuResponse(strapi, menu, options);
   },
 
   async generateUid(ctx: any) {

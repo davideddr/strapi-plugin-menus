@@ -3,7 +3,15 @@ import type { Core, UID } from '@strapi/strapi';
 interface Row {
   id: number;
   documentId: string;
+  publishedAt?: string | Date | null;
 }
+
+/**
+ * A document has one entry per locale, or two with Draft & Publish (the draft and
+ * the published version), so entries are compared by document and version.
+ */
+const versionKey = (row: Pick<Row, 'documentId' | 'publishedAt'>) =>
+  `${row.documentId}:${row.publishedAt ? 'published' : 'draft'}`;
 
 /**
  * Assigns the default locale to the entries of `uid` that have no locale, which
@@ -16,7 +24,8 @@ interface Row {
  *
  * An entry is skipped, with a warning, if its document already has an entry in
  * the default locale, so that a document never ends up with two entries in the
- * same locale.
+ * same locale. With Draft & Publish the draft and the published version are
+ * checked separately, so both get the default locale.
  */
 export const assignDefaultLocale = async (
   strapi: Core.Strapi,
@@ -26,7 +35,7 @@ export const assignDefaultLocale = async (
   const query = strapi.db.query(uid);
 
   const orphans = (await query.findMany({
-    select: ['id', 'documentId'],
+    select: ['id', 'documentId', 'publishedAt'],
     where: { locale: null },
   })) as Row[];
 
@@ -37,12 +46,12 @@ export const assignDefaultLocale = async (
   const documentIds = Array.from(new Set(orphans.map((row) => row.documentId)));
 
   const existing = (await query.findMany({
-    select: ['documentId'],
+    select: ['documentId', 'publishedAt'],
     where: { documentId: { $in: documentIds }, locale: defaultLocale },
-  })) as Pick<Row, 'documentId'>[];
+  })) as Pick<Row, 'documentId' | 'publishedAt'>[];
 
-  const taken = new Set(existing.map((row) => row.documentId));
-  const ids = orphans.filter((row) => !taken.has(row.documentId)).map((row) => row.id);
+  const taken = new Set(existing.map(versionKey));
+  const ids = orphans.filter((row) => !taken.has(versionKey(row))).map((row) => row.id);
   const skipped = orphans.length - ids.length;
 
   if (skipped) {

@@ -7,6 +7,7 @@ const createStrapi = (count = 0) => {
   const generateUIDField = vi.fn(async () => 'main-menu');
   const strapi = {
     documents: vi.fn(() => documents),
+    getModel: () => ({ options: { draftAndPublish: false } }),
     plugin: vi.fn(() => ({ service: () => ({ generateUIDField }) })),
   };
 

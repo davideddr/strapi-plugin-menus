@@ -16,9 +16,10 @@ import { Badge, Button, Dialog, Flex, IconButton, Typography } from '@strapi/des
 import { Duplicate, Pencil, Plus, Trash } from '@strapi/icons';
 
 import { LocaleSelect } from '../components/LocaleSelect';
+import { MenuStatusBadge } from '../components/MenuStatusBadge';
 import { PERMISSIONS } from '../constants';
 import { useMenuLocale } from '../hooks/useMenuLocale';
-import { useDeleteMenuMutation, useGetMenusQuery } from '../services/api';
+import { useDeleteMenuMutation, useGetMenusConfigQuery, useGetMenusQuery } from '../services/api';
 import type { MenuListItem } from '../types';
 import { getTranslation } from '../utils/getTranslation';
 
@@ -55,6 +56,8 @@ const ListPage = () => {
     { skip: isLocaleLoading }
   );
   const [deleteMenu] = useDeleteMenuMutation();
+  const { data: configData } = useGetMenusConfigQuery();
+  const hasDraftAndPublish = configData?.config.draftAndPublish === true;
 
   const menus = data?.results ?? [];
   const pagination = data?.pagination;
@@ -95,6 +98,15 @@ const ListPage = () => {
       label: formatMessage({ id: getTranslation('ui.updatedAt'), defaultMessage: 'Last update' }),
       sortable: true,
     },
+    ...(hasDraftAndPublish
+      ? [
+          {
+            name: 'status',
+            label: formatMessage({ id: getTranslation('ui.status'), defaultMessage: 'Status' }),
+            sortable: false,
+          },
+        ]
+      : []),
   ];
 
   const handleDelete = async (menu: MenuListItem) => {
@@ -232,6 +244,11 @@ const ListPage = () => {
                         {formatDate(menu.updatedAt, { dateStyle: 'medium', timeStyle: 'short' })}
                       </Typography>
                     </Table.Cell>
+                    {hasDraftAndPublish && (
+                      <Table.Cell>
+                        {menu.status && <MenuStatusBadge status={menu.status} />}
+                      </Table.Cell>
+                    )}
                     <Table.Cell onClick={(event: React.MouseEvent) => event.stopPropagation()}>
                       <Flex gap={1} justifyContent="flex-end">
                         {canUpdate && (

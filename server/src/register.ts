@@ -2,6 +2,10 @@ import type { Core } from '@strapi/strapi';
 
 import type { MenusPluginConfig } from './config';
 import { PLUGIN_ID, UID_MENU, UID_MENU_ITEM } from './constants';
+import {
+  detectDraftAndPublishEnabled,
+  enableDraftAndPublish,
+} from './migrations/draft-and-publish';
 import documentationService from './services/documentation';
 import { localizeSchema } from './utils/localize-schema';
 
@@ -29,6 +33,11 @@ const registerI18n = (strapi: Core.Strapi) => {
 };
 
 const register = ({ strapi }: { strapi: Core.Strapi }) => {
+  if (strapi.config.get(`plugin::${PLUGIN_ID}.draftAndPublish`) === true) {
+    enableDraftAndPublish(strapi);
+    detectDraftAndPublishEnabled(strapi);
+  }
+
   registerI18n(strapi);
 
   const documentation = strapi.plugin('documentation');

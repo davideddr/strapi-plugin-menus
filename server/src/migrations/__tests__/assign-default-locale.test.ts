@@ -6,6 +6,7 @@ interface Row {
   id: number;
   documentId: string;
   locale: string | null;
+  publishedAt?: string | null;
 }
 
 /**
@@ -53,6 +54,19 @@ describe('assignDefaultLocale', () => {
 
     await expect(assignDefaultLocale(strapi, 'plugin::menus.menu', 'en')).resolves.toBe(2);
     expect(rows.map((row) => row.locale)).toEqual(['en', 'en', 'it']);
+  });
+
+  it('assigns the default locale to both the draft and the published version', async () => {
+    const rows: Row[] = [
+      { id: 1, documentId: 'a', locale: null, publishedAt: null },
+      { id: 2, documentId: 'a', locale: null, publishedAt: '2025-01-01' },
+      { id: 3, documentId: 'b', locale: 'en', publishedAt: null },
+      { id: 4, documentId: 'b', locale: null, publishedAt: null },
+    ];
+    const { strapi } = createStrapi(rows);
+
+    await expect(assignDefaultLocale(strapi, 'plugin::menus.menu', 'en')).resolves.toBe(2);
+    expect(rows.map((row) => row.locale)).toEqual(['en', 'en', 'en', null]);
   });
 
   it('is idempotent', async () => {

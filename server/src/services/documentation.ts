@@ -1,6 +1,7 @@
 import type { Core, UID } from '@strapi/strapi';
 
 import { UID_MENU, UID_MENU_ITEM, UID_UPLOAD_FILE } from '../constants';
+import { isDraftAndPublishEnabled } from '../utils/document-params';
 import { isLocalizedSchema } from '../utils/localize-schema';
 
 const SPEC_NESTING_LIMIT = 3;
@@ -114,6 +115,27 @@ const documentationService = ({ strapi }: { strapi: Core.Strapi }) => ({
       schema: { type: 'boolean' },
     };
 
+    // Documented only when Draft & Publish is enabled for menus.
+    const statusParams = (description: string) =>
+      isDraftAndPublishEnabled(strapi)
+        ? [
+            {
+              name: 'status',
+              in: 'query',
+              description,
+              required: false,
+              schema: { type: 'string', enum: ['draft', 'published'] },
+            },
+          ]
+        : [];
+
+    const readStatusParams = statusParams(
+      'Version of the menus and their items to return. Defaults to `published`; menus never published are only returned with `draft`.'
+    );
+    const writeStatusParams = statusParams(
+      'Menus are always saved as a draft. With `published`, the menu and its items are published as well.'
+    );
+
     const idParam = {
       name: 'id',
       in: 'path',
@@ -184,7 +206,7 @@ const documentationService = ({ strapi }: { strapi: Core.Strapi }) => ({
             summary: 'Get a list of menus',
             description:
               'Common parameters such as `populate`, `filters`, `sort` and `pagination` are also available.',
-            parameters: [nestedParam, ...localeParams],
+            parameters: [nestedParam, ...readStatusParams, ...localeParams],
             responses: {
               200: {
                 description: 'A list of menus',
@@ -205,7 +227,7 @@ const documentationService = ({ strapi }: { strapi: Core.Strapi }) => ({
           post: {
             tags: ['Menu'],
             summary: 'Create a menu',
-            parameters: [...localeParams],
+            parameters: [...writeStatusParams, ...localeParams],
             requestBody: menuRequestBody,
             responses: { 200: menuResponse('The created menu') },
           },
@@ -215,14 +237,14 @@ const documentationService = ({ strapi }: { strapi: Core.Strapi }) => ({
             tags: ['Menu'],
             summary: 'Get a menu',
             description: 'Common parameters such as `populate` and `fields` are also available.',
-            parameters: [idParam, nestedParam, ...localeParams],
+            parameters: [idParam, nestedParam, ...readStatusParams, ...localeParams],
             responses: { 200: menuResponse('A menu') },
           },
           put: {
             tags: ['Menu'],
             summary: 'Update a menu',
             description: 'With `locale`, a locale that does not exist yet is created.',
-            parameters: [idParam, ...localeParams],
+            parameters: [idParam, ...writeStatusParams, ...localeParams],
             requestBody: menuRequestBody,
             responses: { 200: menuResponse('The updated menu') },
           },

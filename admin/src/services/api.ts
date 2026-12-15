@@ -108,6 +108,42 @@ const menusApi = adminApi
         ],
       }),
 
+      menusPublishMenu: builder.mutation<MenuResponse, { documentId: string } & LocaleParam>({
+        query: ({ documentId, locale }) => ({
+          url: `/${PLUGIN_ID}/${documentId}/publish`,
+          method: 'POST',
+          config: localeConfig({ locale }),
+        }),
+        invalidatesTags: (_result, _error, { documentId }) => [
+          { type: 'MenusMenu', id: 'LIST' },
+          { type: 'MenusMenu', id: documentId },
+        ],
+      }),
+
+      menusUnpublishMenu: builder.mutation<MenuResponse, { documentId: string } & LocaleParam>({
+        query: ({ documentId, locale }) => ({
+          url: `/${PLUGIN_ID}/${documentId}/unpublish`,
+          method: 'POST',
+          config: localeConfig({ locale }),
+        }),
+        invalidatesTags: (_result, _error, { documentId }) => [
+          { type: 'MenusMenu', id: 'LIST' },
+          { type: 'MenusMenu', id: documentId },
+        ],
+      }),
+
+      menusDiscardDraft: builder.mutation<MenuResponse, { documentId: string } & LocaleParam>({
+        query: ({ documentId, locale }) => ({
+          url: `/${PLUGIN_ID}/${documentId}/discard`,
+          method: 'POST',
+          config: localeConfig({ locale }),
+        }),
+        invalidatesTags: (_result, _error, { documentId }) => [
+          { type: 'MenusMenu', id: 'LIST' },
+          { type: 'MenusMenu', id: documentId },
+        ],
+      }),
+
       menusGenerateSlug: builder.mutation<string, { data: Record<string, unknown> } & LocaleParam>({
         query: ({ data, locale }) => ({
           url: `/${PLUGIN_ID}/uid/generate`,
@@ -160,6 +196,9 @@ export const {
   useMenusCreateMenuMutation: useCreateMenuMutation,
   useMenusUpdateMenuMutation: useUpdateMenuMutation,
   useMenusDeleteMenuMutation: useDeleteMenuMutation,
+  useMenusPublishMenuMutation: usePublishMenuMutation,
+  useMenusUnpublishMenuMutation: useUnpublishMenuMutation,
+  useMenusDiscardDraftMutation: useDiscardDraftMutation,
   useMenusGenerateSlugMutation: useGenerateSlugMutation,
   useLazyMenusCheckSlugAvailabilityQuery: useLazyCheckSlugAvailabilityQuery,
   useLazyMenusSearchRelationsQuery: useLazySearchRelationsQuery,

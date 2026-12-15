@@ -8,6 +8,7 @@ export const PERMISSIONS = {
   create: [{ action: `plugin::${PLUGIN_ID}.create`, subject: null }],
   update: [{ action: `plugin::${PLUGIN_ID}.update`, subject: null }],
   delete: [{ action: `plugin::${PLUGIN_ID}.delete`, subject: null }],
+  publish: [{ action: `plugin::${PLUGIN_ID}.publish`, subject: null }],
 };
 
 export const TARGET_OPTIONS = ['_blank', '_parent', '_self', '_top'];

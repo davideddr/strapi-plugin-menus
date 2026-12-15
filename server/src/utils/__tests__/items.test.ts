@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { planItemsSync } from '../items';
+import { planItemsSync, sortParentsFirst } from '../items';
 
 const existing = [
   { id: 1, documentId: 'a' },
@@ -96,5 +96,39 @@ describe('planItemsSync', () => {
     expect(() => planItemsSync([{ tempId: 'x' }, { tempId: 'x' }], existing, attributes)).toThrow(
       /Duplicated/
     );
+  });
+});
+
+describe('sortParentsFirst', () => {
+  const sort = (items: Array<{ ref: string; parent: string | null }>) =>
+    sortParentsFirst(
+      items,
+      (item) => item.ref,
+      (item) => item.parent
+    ).map((item) => item.ref);
+
+  it('puts every parent before its children', () => {
+    expect(
+      sort([
+        { ref: 'c', parent: 'b' },
+        { ref: 'b', parent: 'a' },
+        { ref: 'd', parent: null },
+        { ref: 'a', parent: null },
+      ])
+    ).toEqual(['d', 'a', 'b', 'c']);
+  });
+
+  it('treats items whose parent is missing as root items', () => {
+    expect(sort([{ ref: 'b', parent: 'missing' }])).toEqual(['b']);
+  });
+
+  it('rejects cycles', () => {
+    expect(() =>
+      sort([
+        { ref: 'a', parent: 'b' },
+        { ref: 'b', parent: 'a' },
+      ])
+    ).toThrow(/circular/);
+    expect(() => sort([{ ref: 'a', parent: 'a' }])).toThrow(/circular/);
   });
 });

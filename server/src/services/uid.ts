@@ -1,7 +1,7 @@
 import type { Core } from '@strapi/strapi';
 
 import { UID_MENU } from '../constants';
-import { documentParams, type DocumentOptions } from '../utils/document-params';
+import { documentParams, getDocumentParams, type DocumentOptions } from '../utils/document-params';
 
 const uidService = ({ strapi }: { strapi: Core.Strapi }) => ({
   /**
@@ -16,7 +16,11 @@ const uidService = ({ strapi }: { strapi: Core.Strapi }) => ({
       filters.documentId = { $ne: excludeDocumentId };
     }
 
-    const count = await strapi.documents(UID_MENU).count({ filters, ...documentParams(options) });
+    // Every menu has a draft, so with Draft & Publish the drafts are checked.
+    const count = await strapi.documents(UID_MENU).count({
+      ...getDocumentParams(strapi, 'draft', options),
+      filters,
+    });
 
     return count === 0;
   },
