@@ -1,17 +1,17 @@
 # Roadmap
 
-Punti della roadmap del plugin originale (Localization, RBAC, Drag and drop, `url` via relazione, Restore deleted items), con i passi per implementarli nel plugin Strapi 5 attuale. Si possono fare tutti; il ripristino degli item eliminati e il drag and drop sono fatti, RBAC è già fatto in parte.
+Punti della roadmap del plugin originale (Localization, RBAC, Drag and drop, `url` via relazione, Restore deleted items), con i passi per implementarli nel plugin Strapi 5 attuale. Il ripristino degli item eliminati e il drag and drop sono usciti nella 1.2.0 (drag and drop dalla 1.1.0), Draft & Publish e localizzazione nella 1.3.0; RBAC è fatto in parte e resta da fare `url` tramite relazione.
 
 ## Ordine consigliato (dal più semplice al più complesso)
 
 | #   | Punto                                                   | Stato                                     | Difficoltà | Dove si lavora                        |
 | --- | ------------------------------------------------------- | ----------------------------------------- | ---------- | ------------------------------------- |
-| 1   | Ripristino degli item eliminati (prima del salvataggio) | fatto (manca l'opzionale notifica "Undo") | bassa      | solo admin                            |
-| 1b  | Draft & Publish dei menu (estende il punto 1)           | fatto (da provare su app reale)           | medio-alta | server + admin + migrazione           |
-| 2   | Drag and drop degli item                                | fatto (manca l'opzionale indent/outdent)  | media      | solo admin                            |
+| 1   | Ripristino degli item eliminati (prima del salvataggio) | fatto in 1.2.0 (manca la notifica "Undo") | bassa      | solo admin                            |
+| 1b  | Draft & Publish dei menu (estende il punto 1)           | fatto in 1.3.0 (da provare su app reale)  | medio-alta | server + admin + migrazione           |
+| 2   | Drag and drop degli item                                | fatto in 1.1.0 (manca indent/outdent)     | media      | solo admin                            |
 | 3   | Valorizzare `url` tramite relazione                     | da fare                                   | media      | server (+ un suggerimento nell'admin) |
 | 4   | RBAC: condizioni (es. "is creator")                     | fatto in parte                            | media      | server + admin                        |
-| 5   | Localizzazione (i18n)                                   | fatto (da provare su app reale)           | alta       | server + admin + migrazione           |
+| 5   | Localizzazione (i18n)                                   | fatto in 1.3.0 (da provare su app reale)  | alta       | server + admin + migrazione           |
 
 Convenzioni comuni: la logica pura va in `admin/src/utils/*.ts` o `server/src/utils/*.ts`, con test vitest in `__tests__/`. Le nuove stringhe vanno in `admin/src/translations/*.json` (almeno `en`, poi `it`, `es`, `fr`, `ru`). Aggiornare `README.md` e `CHANGELOG.md`. Prima di ogni PR vanno eseguiti `npm run lint`, `npm run test:ts:front`, `npm run test:ts:back`, `npm test` e `npm run build && npm run verify`.
 
@@ -55,7 +55,7 @@ Convenzioni comuni: la logica pura va in `admin/src/utils/*.ts` o `server/src/ut
 
 Estende il punto 1: finché non si pubblica, un item eliminato e salvato resta recuperabile, perché la versione pubblicata lo contiene ancora. Il punto 1 resta utile per annullare un'eliminazione prima di salvare.
 
-**Stato:** implementato nel branch `feat/draft-and-publish` (opzione `draftAndPublish`, default `false`). Verifiche fatte sui sorgenti di `@strapi/core` 5.55.1, scelte e differenze dal piano:
+**Stato:** fatto, rilasciato nella 1.3.0 (opzione `draftAndPublish`, default `false`; PR #5). Manca la prova su un'app Strapi reale (vedi **Test**). Verifiche fatte sui sorgenti di `@strapi/core` 5.55.1, scelte e differenze dal piano:
 
 - **Schema condizionale (verificato):** i content type dei plugin sono nel registry prima di `register` (`modules.load()`), e `strapi.contentType(uid)` restituisce l'oggetto vivo; i modelli del DB vengono costruiti in `bootstrap`. Impostare `options.draftAndPublish = true` in `register` è quindi efficace, ed è salvato nello schema in `strapi_core_store_settings`.
 - **Dati esistenti (verificato):** con D&P disattivato ogni riga ha `published_at` valorizzato (anche i dati migrati da Strapi 4, migrazione `5.0.0-04-published-at`). All'attivazione Strapi (hook `afterSync`, `migrations/draft-publish`) clona ogni entry pubblicata in una bozza con `discardDraft`, a blocchi con concorrenza 10. Le versioni pubblicate non vengono toccate, quindi menu e item restano visibili alla Content API. Le bozze però possono perdere `parent`/`root_menu` se un item è clonato prima dell'entry a cui punta: il plugin rileva l'attivazione con lo stesso confronto di schemi (hook `afterSync`) e in `bootstrap` ricostruisce le bozze di ogni menu con il proprio `discardDraft` (menu, poi item padri prima dei figli). Nessun flag salvato: gira solo all'avvio che attiva l'opzione; se fallisce su un menu lo logga e basta (la versione pubblicata è intatta, "Scarta modifiche" ricostruisce la bozza).
@@ -63,7 +63,7 @@ Estende il punto 1: finché non si pubblica, un item eliminato e salvato resta r
 - **Eliminazione di un item dalla bozza:** il Document Service non può cancellare solo la bozza (`delete` con `status: 'draft'` lancia errore), quindi la riga bozza è cancellata con `strapi.db.query().delete` se esiste una versione pubblicata; altrimenti si usa `documents().delete`.
 - **Stato:** `meta: { status, publishedAt }` invece di `hasUnpublishedChanges`. `modified` se il menu o un item ha `updatedAt` successivo alla versione pubblicata (stessa regola del content manager) o se gli item pubblicati e in bozza sono diversi.
 - **Content API:** invece di `?publish=true` si usa `status=published` su `POST`/`PUT`, come nei controller core di Strapi 5.
-- **Parametri comuni:** tutte le chiamate al Document Service passano per `getDocumentParams` (`server/src/utils/document-params.ts`), che non aggiunge nulla con l'opzione disattivata. È il punto dove il punto 5 (i18n) aggiungerà `locale`.
+- **Parametri comuni:** tutte le chiamate al Document Service passano per `getDocumentParams` (`server/src/utils/document-params.ts`), che non aggiunge nulla con l'opzione disattivata. Con il punto 5 (i18n) aggiunge anche `locale`.
 
 **Stato attuale:** in entrambi gli schemi (`server/src/content-types/menu/schema.ts`, `server/src/content-types/menu-item/schema.ts`) c'è `draftAndPublish: false`. Gli item sono documenti separati collegati con `root_menu` e `parent`, quindi il `publish` standard del menu non basta: gli item vanno pubblicati e rimossi dalla pubblicazione insieme al menu.
 
@@ -223,7 +223,7 @@ urlRelations?: Array<{
 
 ## 5. Localizzazione (i18n)
 
-**Stato:** fatto, opzione `i18n` (default `false`). Manca la prova su un'app Strapi reale (vedi **Test**).
+**Stato:** fatto, rilasciato nella 1.3.0 (opzione `i18n`, default `false`; PR #6). Le due opzioni si possono attivare insieme: il Draft & Publish lavora per lingua. Manca la prova su un'app Strapi reale (vedi **Test**).
 
 Verifiche fatte sui sorgenti di Strapi 5.55 (`@strapi/core`, `@strapi/i18n`):
 

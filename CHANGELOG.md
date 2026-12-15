@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
 - Optional Draft & Publish for menus with the new `draftAndPublish` option (default `false`, nothing changes when it is disabled). Saving writes only the drafts; menus are published, unpublished and reverted to the published version ("Discard changes") together with their items. The admin panel shows the status of menus, and a new `Publish` permission is registered.
 - Content API: with Draft & Publish, `GET /api/menus` returns the published version by default and accepts `status=draft`; `POST`/`PUT` save the draft and also publish with `status=published`. The `status` param is added to the documentation plugin spec.
