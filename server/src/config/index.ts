@@ -17,6 +17,7 @@ export interface MenuItemFieldLayout {
 
 export interface MenusPluginConfig {
   maxDepth: number | null;
+  i18n: boolean;
   layouts: {
     menuItem?: Record<string, MenuItemFieldLayout[]>;
   };
@@ -24,6 +25,7 @@ export interface MenusPluginConfig {
 
 export const defaultConfig: MenusPluginConfig = {
   maxDepth: null,
+  i18n: false,
   layouts: {},
 };
 
@@ -31,12 +33,16 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export const validateConfig = (config: Partial<MenusPluginConfig>) => {
-  const { maxDepth, layouts } = config;
+  const { maxDepth, i18n, layouts } = config;
 
   if (maxDepth !== undefined && maxDepth !== null) {
     if (!Number.isInteger(maxDepth) || maxDepth < 1) {
       throw new Error('[menus] `maxDepth` must be a positive integer or `null`.');
     }
+  }
+
+  if (i18n !== undefined && typeof i18n !== 'boolean') {
+    throw new Error('[menus] `i18n` must be a boolean.');
   }
 
   if (layouts === undefined) {

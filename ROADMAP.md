@@ -11,7 +11,7 @@ Punti della roadmap del plugin originale (Localization, RBAC, Drag and drop, `ur
 | 2   | Drag and drop degli item                                | fatto (manca l'opzionale indent/outdent)  | media      | solo admin                            |
 | 3   | Valorizzare `url` tramite relazione                     | da fare                                   | media      | server (+ un suggerimento nell'admin) |
 | 4   | RBAC: condizioni (es. "is creator")                     | fatto in parte                            | media      | server + admin                        |
-| 5   | Localizzazione (i18n)                                   | da fare                                   | alta       | server + admin + migrazione           |
+| 5   | Localizzazione (i18n)                                   | fatto (da provare su app reale)           | alta       | server + admin + migrazione           |
 
 Convenzioni comuni: la logica pura va in `admin/src/utils/*.ts` o `server/src/utils/*.ts`, con test vitest in `__tests__/`. Le nuove stringhe vanno in `admin/src/translations/*.json` (almeno `en`, poi `it`, `es`, `fr`, `ru`). Aggiornare `README.md` e `CHANGELOG.md`. Prima di ogni PR vanno eseguiti `npm run lint`, `npm run test:ts:front`, `npm run test:ts:back`, `npm test` e `npm run build && npm run verify`.
 
@@ -212,6 +212,17 @@ urlRelations?: Array<{
 **Test/verifica:** aprire due utenti Editor con la condizione "Is creator". Ognuno deve vedere e modificare solo i propri menu, e una PUT diretta sul menu dell'altro deve restituire 403.
 
 ## 5. Localizzazione (i18n)
+
+**Stato:** fatto, opzione `i18n` (default `false`). Manca la prova su un'app Strapi reale (vedi **Test**).
+
+Verifiche fatte sui sorgenti di Strapi 5.55 (`@strapi/core`, `@strapi/i18n`):
+
+- I content type vengono registrati prima del lifecycle `register` e sincronizzati con il DB dopo: `register.ts` li modifica con `strapi.get('content-types').extend(...)`. Il plugin i18n (interno, registrato prima) ha già aggiunto `locale`/`localizations` come `private`: vanno resi pubblici (`server/src/utils/localize-schema.ts`).
+- Un content type localizzato sincronizza su tutte le lingue gli attributi scalari senza `pluginOptions.i18n.localized: true` (relazioni e `uid` sono sempre localizzati): per questo tutti gli attributi vengono marcati come localizzati, salvo opt-out esplicito.
+- Righe con `locale` null: la migrazione core `enableI18n` (hook `strapi::content-types.afterSync`) assegna la lingua di default quando lo schema salvato non era localizzato e il nuovo sì. Le relazioni restano, perché gli id non cambiano. In `bootstrap` c'è comunque una rete di sicurezza idempotente (`server/src/migrations/assign-default-locale.ts`). Disattivando l'opzione, la migrazione core `disableI18n` cancella le lingue diverse da quella di default.
+- Unicità: il validatore core limita già alla lingua le verifiche di unicità; il plugin verifica lo slug con `count` + `locale`, e `generateUIDField` accetta `locale`.
+- Relazioni: tra tipi localizzati la Document Service usa la lingua della sorgente (`getRelationTargetLocale`), quindi `root_menu` e `parent` collegano gli item del menu nella stessa lingua.
+- `update` con una lingua non esistente crea quella lingua; `delete` senza `locale` cancella solo la lingua di default, con `*` tutte.
 
 **Obiettivo:** avere menu diversi per lingua (`?locale=it`) con lo stesso `documentId`, gestiti dall'admin con un selettore di lingua.
 

@@ -2,6 +2,7 @@ import type { Core, UID } from '@strapi/strapi';
 import { errors } from '@strapi/utils';
 
 import { MENU_ITEM_SYSTEM_RELATIONS, UID_MENU_ITEM } from '../constants';
+import { documentParams } from '../utils/document-params';
 
 const LISTABLE_TYPES = [
   'string',
@@ -23,6 +24,11 @@ export interface SearchParams {
   page?: number;
   pageSize?: number;
   omit?: string[];
+  /**
+   * Locale of the menu item. Localized targets only list entries of this locale,
+   * since a relation between localized content types is stored per locale.
+   */
+  locale?: string;
 }
 
 const relationsService = ({ strapi }: { strapi: Core.Strapi }) => ({
@@ -77,7 +83,7 @@ const relationsService = ({ strapi }: { strapi: Core.Strapi }) => ({
   /**
    * Entries that can be connected to the given relation field of a menu item.
    */
-  async search(field: string, { q, page = 1, pageSize = 10, omit = [] }: SearchParams) {
+  async search(field: string, { q, page = 1, pageSize = 10, omit = [], locale }: SearchParams) {
     const { target } = this.getRelationAttribute(field);
     const mainField = await this.getMainField(target);
 
@@ -99,6 +105,7 @@ const relationsService = ({ strapi }: { strapi: Core.Strapi }) => ({
       filters: filters.length ? { $and: filters } : {},
       fields,
       sort: mainField === 'id' ? 'id:asc' : `${mainField}:asc`,
+      ...documentParams({ locale }),
     } as any;
 
     const [results, total] = await Promise.all([
@@ -107,7 +114,7 @@ const relationsService = ({ strapi }: { strapi: Core.Strapi }) => ({
         start: (page - 1) * pageSize,
         limit: pageSize,
       }),
-      strapi.documents(target).count({ filters: params.filters }),
+      strapi.documents(target).count({ filters: params.filters, ...documentParams({ locale }) }),
     ]);
 
     return {

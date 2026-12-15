@@ -21,6 +21,7 @@ export interface FieldLayout {
 
 export interface PluginConfig {
   maxDepth: number | null;
+  i18n?: boolean;
   layouts: {
     menuItem?: Record<string, FieldLayout[]>;
   };
@@ -52,6 +53,21 @@ export interface PluginSchema {
 export interface ConfigResponse {
   config: PluginConfig;
   schema: PluginSchema;
+  /**
+   * Whether menus are localized: the `i18n` option is enabled and the i18n plugin
+   * is available.
+   */
+  i18nEnabled?: boolean;
+}
+
+/**
+ * A locale of the i18n plugin, as returned by `GET /i18n/locales`.
+ */
+export interface Locale {
+  id: number;
+  name: string;
+  code: string;
+  isDefault: boolean;
 }
 
 export interface MenuListItem {
@@ -60,6 +76,10 @@ export interface MenuListItem {
   title: string;
   slug: string;
   itemsCount: number;
+  /**
+   * Locales in which the menu exists, only when menus are localized.
+   */
+  locales?: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -89,6 +109,15 @@ export interface MenuEntity {
   slug: string;
   items: MenuItemEntity[];
   [key: string]: unknown;
+}
+
+/**
+ * A menu returned by the admin API. When menus are localized, `data` is `null` if
+ * the menu does not exist in the requested locale but exists in others.
+ */
+export interface MenuResponse {
+  data: MenuEntity | null;
+  meta?: { availableLocales: string[] };
 }
 
 /**

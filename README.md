@@ -8,6 +8,7 @@ This package is a rewrite for Strapi 5 of [`strapi-plugin-menus`](https://github
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Configuration](#configuration)
+- [Localization](#localization)
 - [Permissions](#permissions)
 - [Extending menu items](#extending-menu-items)
 - [API usage](#api-usage)
@@ -23,6 +24,7 @@ This package is a rewrite for Strapi 5 of [`strapi-plugin-menus`](https://github
 - `title`, `url` and link `target` for every menu item.
 - Custom menu item attributes and form layouts: text, numbers, booleans, dates, enumerations, JSON, media, relations and custom fields.
 - Consumable REST API with an optional nested output.
+- Optional localization (i18n): a menu per locale, each with its own items, with a locale selector and "Fill in from another locale" in the admin panel.
 - Admin RBAC permissions.
 
 ## Requirements
@@ -53,10 +55,11 @@ npm run build
 
 ## Configuration
 
-| Property   | Type (default)    | Description                                        |
-| ---------- | ----------------- | -------------------------------------------------- |
-| `maxDepth` | `number` (`null`) | Limits how deep menu items can be nested.          |
-| `layouts`  | `object` (`{}`)   | Form layouts for custom menu item attributes.      |
+| Property   | Type (default)      | Description                                                         |
+| ---------- | ------------------- | ------------------------------------------------------------------- |
+| `maxDepth` | `number` (`null`)   | Limits how deep menu items can be nested.                           |
+| `layouts`  | `object` (`{}`)     | Form layouts for custom menu item attributes.                       |
+| `i18n`     | `boolean` (`false`) | Localizes menus and menu items. See [Localization](#localization). |
 
 ```ts
 // config/plugins.ts
@@ -81,6 +84,33 @@ export default () => ({
 ```
 
 The configuration is validated when Strapi starts.
+
+## Localization
+
+Set `i18n: true` to localize menus with the Strapi i18n plugin (enabled by default in Strapi 5):
+
+```ts
+// config/plugins.ts
+export default () => ({
+  menus: {
+    config: {
+      i18n: true,
+    },
+  },
+});
+```
+
+- Menus and menu items become localized content types. Each locale of a menu has the same `documentId`, its own `title` and `slug`, and its own tree of items.
+- Slugs are unique per locale, so the same slug can be used in every locale.
+- Relations of menu items to localized content types point to the entry in the locale of the item. In the admin panel, relation inputs only list entries of the menu locale.
+- In the admin panel, the list and the editor have a locale selector. A menu that does not exist in the selected locale yet can be created from the editor, filling it in by hand or from another locale.
+- Menu attributes added with a schema extension are localized too, unless they set `pluginOptions: { i18n: { localized: false } }`.
+
+**Existing menus.** When the option is enabled on a project that already has menus, Strapi assigns the default locale to them (and to their items) on the next start; nothing else is needed. The plugin also runs the same check at every start for entries without a locale.
+
+**Disabling the option** makes Strapi delete every menu and menu item that is not in the default locale, as for any content type whose localization is turned off. Back up your database first.
+
+If the i18n plugin is disabled, the option is ignored with a warning.
 
 ## Permissions
 
@@ -223,6 +253,13 @@ export default {
 | `DELETE` | `/api/menus/items/:id` | Delete a menu item    |
 
 `:id` is the `documentId`. All the standard params (`filters`, `populate`, `fields`, `sort`, `pagination`) are supported and, as with any other content type, nothing is populated by default.
+
+With [localization](#localization), every endpoint also accepts `locale` (defaults to the default locale):
+
+- `GET /api/menus?locale=it` and `GET /api/menus/:id?locale=it` return the menus in that locale, with their items;
+- `POST /api/menus?locale=it` creates a menu in that locale;
+- `PUT /api/menus/:id?locale=it` updates that locale of the menu, or creates it if the menu only exists in other locales;
+- `DELETE /api/menus/:id?locale=it` deletes that locale of the menu with its items; `locale=*` deletes every locale.
 
 > Relations of menu items to content types with Draft & Publish follow the usual Strapi 5 rules: the REST API returns the published version of the related entry, so a relation to an entry that has never been published is returned as `null`.
 
